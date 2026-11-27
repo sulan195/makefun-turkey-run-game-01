@@ -27,13 +27,15 @@ export const MENU_ACTIONS = {
   RESTART: 'restart',
 };
 
-// The how-to screen is two pages: controls and the farmer first, scoring
-// and tips second. One page never fits a 540-high canvas at a readable
-// size, and flipping pages with the same UP / DOWN keys the list uses
-// keeps the navigation to a single pair of keys.
+// The how-to screen is three pages: controls and the farmer first,
+// scoring and tips second, mastery notes last. One page never fits a
+// 540-high canvas at a readable size, and flipping pages with the same
+// UP / DOWN keys the list uses keeps the navigation to a single pair
+// of keys.
 export const HELP_PAGES = [
   [0, 1], // CONTROLS, THE FARMER
   [2, 3], // SCORING, THREE THINGS WORTH KNOWING
+  [4], // MASTER THE RUN
 ];
 export const HOW_TO_SECTIONS = [
   {
@@ -43,7 +45,7 @@ export const HOW_TO_SECTIONS = [
       { keys: 'S / DOWN', text: 'Slide under the low branches' },
       { keys: 'H', text: 'Hide in a haystack while the farmer searches' },
       { keys: 'SHIFT', text: 'Dash forward and shove the farmer back' },
-      { keys: 'P / ESC', text: 'Pause — this menu. M mutes the sound' },
+      { keys: 'P / ESC', text: 'Pause — this menu. M mutes the sound for good' },
     ],
   },
   {
@@ -71,6 +73,19 @@ export const HOW_TO_SECTIONS = [
       { keys: '1', text: 'Hide only inside a haystack, and only for a moment' },
       { keys: '2', text: 'The same haystack twice costs a life — keep moving' },
       { keys: '3', text: 'Dashing will not save you from a knife in the air' },
+    ],
+  },
+  {
+    heading: 'MASTER THE RUN',
+    rows: [
+      { keys: 'DASH', text: 'Dash shoves the farmer back — save it for when he closes in' },
+      { keys: 'CORN', text: 'Corn is worth the detour only when the lane ahead is clear' },
+      { keys: 'RHYTHM', text: 'Hazards arrive at least 0.94 s apart — breathe between them' },
+      { keys: 'STAGE 3', text: 'The kitchen is the fastest stretch — knives fly, ovens wait' },
+      { keys: 'ESCAPE', text: 'The exit door waits at 1500 m — reach it and the run is yours' },
+      { keys: 'SCORE', text: 'Distance pays a little; clean jumps and close calls pay more' },
+      { keys: 'LIVES', text: 'Three hearts, one hit each — a hit buys just over a second' },
+      { keys: 'RESTART', text: 'A bad start costs nothing — restart from the pause menu' },
     ],
   },
 ];
@@ -151,6 +166,16 @@ export function createPauseMenu() {
     return picked.id;
   }
 
+  // Jump straight to the help view from anywhere in the menu (the H
+  // shortcut). Returns false when the menu is closed — there is nothing
+  // to open help over.
+  function openHelp() {
+    if (!open) return false;
+    view = MENU_VIEWS.HELP;
+    helpPage = 0;
+    return true;
+  }
+
   // Step back: from the help view to the list, from the list to nowhere
   // (closing is the loop's job — ESC/P resumes the run instead).
   function back() {
@@ -201,6 +226,7 @@ export function createPauseMenu() {
     },
     openMenu,
     closeMenu,
+    openHelp,
     move,
     select,
     back,

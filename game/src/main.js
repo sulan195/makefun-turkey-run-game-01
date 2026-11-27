@@ -6,7 +6,7 @@ import { WIDTH, HEIGHT, DT, MAX_STEPS, DEFAULT_SEED } from './config.js';
 import { parseSeed } from './random.js';
 import { createAudio } from './audio.js';
 import { createInput } from './input.js';
-import { createPauseMenu, MENU_ACTIONS } from './menu.js';
+import { createPauseMenu, MENU_ACTIONS, MENU_VIEWS } from './menu.js';
 import { createWorld } from './world.js';
 import { createAssets, draw } from './render.js';
 import { stageShot } from './shots.js';
@@ -49,6 +49,10 @@ export function bootGame() {
   // this loop is the only place that feeds it input or acts on its picks.
   const menu = createPauseMenu();
   assets.menu = menu;
+  // The audio layer remembers the mute choice between visits; the menu
+  // and the HUD button must start from that same remembered state.
+  assets.muted = audio.isMuted();
+  menu.setMuted(audio.isMuted());
 
   let paused = false;
   let shotFrozen = Boolean(shot);
@@ -124,6 +128,10 @@ export function bootGame() {
       // presses are consumed here and nowhere else, so an arrow that moves
       // the highlight can never also jump the turkey when play resumes.
       if (menu.open) {
+        if (meta.menuHelp && menu.view !== MENU_VIEWS.HELP) {
+          menu.openHelp();
+          audio.click();
+        }
         if (meta.menuUp) menu.move(-1);
         if (meta.menuDown) menu.move(1);
         if (meta.menuSelect) {

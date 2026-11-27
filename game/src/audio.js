@@ -2,10 +2,35 @@
 // are no audio files. The AudioContext is created lazily on the first user
 // gesture, so browsers never block it, and the game plays fine with no
 // sound at all when that is unavailable.
+const MUTE_STORAGE_KEY = 'gobble_dash_muted_v1';
+
+// The mute choice is remembered between visits, in the same storage the
+// best score uses. A player who mutes once should not have to mute every
+// time they open the game; a browser that refuses storage just forgets,
+// and the mute still applies for this visit.
+function readMutedPreference() {
+  if (typeof window === 'undefined' || !window.localStorage) return false;
+  try {
+    return window.localStorage.getItem(MUTE_STORAGE_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function storeMutedPreference(nextMuted) {
+  if (typeof window === 'undefined' || !window.localStorage) return;
+  try {
+    if (nextMuted) window.localStorage.setItem(MUTE_STORAGE_KEY, '1');
+    else window.localStorage.removeItem(MUTE_STORAGE_KEY);
+  } catch {
+    // Private mode or blocked storage: the mute still applies this visit.
+  }
+}
+
 export function createAudio() {
   let ctx = null;
   let masterGain = null;
-  let muted = false;
+  let muted = readMutedPreference();
   let gestureSeen = false;
 
   function markGesture() {
@@ -140,6 +165,7 @@ export function createAudio() {
 
   function setMuted(nextMuted) {
     muted = Boolean(nextMuted);
+    storeMutedPreference(muted);
     if (masterGain && ctx) masterGain.gain.setValueAtTime(muted ? 0 : 0.26, ctx.currentTime);
   }
 

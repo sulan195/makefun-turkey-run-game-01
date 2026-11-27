@@ -32,6 +32,7 @@ export function createInput(canvas, onUserGesture) {
     menuUp: false,
     menuDown: false,
     menuSelect: false,
+    menuHelp: false,
   };
   const heldKeys = new Set();
   let touchStartY = null;
@@ -67,6 +68,10 @@ export function createInput(canvas, onUserGesture) {
       meta.menuSelect = true;
     } else if (code === 'KeyH') {
       edges.hide = true;
+      // H hides in the run; in the pause menu the same key jumps straight
+      // to the how-to screen, where hiding is explained. The loop routes
+      // by menu state, so one press never does both.
+      meta.menuHelp = true;
     } else if (code === 'ShiftLeft' || code === 'ShiftRight') {
       edges.dash = true;
     } else if (code === 'KeyM') {
@@ -126,6 +131,7 @@ export function createInput(canvas, onUserGesture) {
     meta.menuUp = false;
     meta.menuDown = false;
     meta.menuSelect = false;
+    meta.menuHelp = false;
     heldKeys.clear();
   }
 
@@ -149,6 +155,7 @@ export function createInput(canvas, onUserGesture) {
       menuUp: meta.menuUp,
       menuDown: meta.menuDown,
       menuSelect: meta.menuSelect,
+      menuHelp: meta.menuHelp,
     };
     meta.toggleMute = false;
     meta.togglePause = false;
@@ -156,6 +163,7 @@ export function createInput(canvas, onUserGesture) {
     meta.menuUp = false;
     meta.menuDown = false;
     meta.menuSelect = false;
+    meta.menuHelp = false;
     return snapshot;
   }
 

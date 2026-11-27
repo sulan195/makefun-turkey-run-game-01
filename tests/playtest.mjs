@@ -311,7 +311,7 @@ function runSteps(world, n, inputFn) {
   menu.move(1);
   check('menu: select on How to play returns howto', menu.select() === MENU_ACTIONS.HOWTO);
   check('menu: help view is showing', menu.view === MENU_VIEWS.HELP);
-  check('menu: help opens on page 1 of 2', menu.helpPage === 0);
+  check('menu: help opens on page 1 of 3', menu.helpPage === 0);
   check('menu: first help page shows controls and the farmer',
     menu.snapshot().helpSections.map((s) => s.heading).join('|') === 'CONTROLS|THE FARMER');
   menu.move(1);
@@ -320,9 +320,15 @@ function runSteps(world, n, inputFn) {
     menu.snapshot().helpSections.map((s) => s.heading).join('|') ===
     'SCORING|THREE THINGS WORTH KNOWING');
   menu.move(1);
-  check('menu: down past the last help page stays put', menu.helpPage === 1);
+  check('menu: down flips to help page 3', menu.helpPage === 2);
+  check('menu: third help page shows mastery notes',
+    menu.snapshot().helpSections.map((s) => s.heading).join('|') === 'MASTER THE RUN');
+  check('menu: snapshot reports three help pages', menu.snapshot().helpPages === 3);
+  menu.move(1);
+  check('menu: down past the last help page stays put', menu.helpPage === 2);
   menu.move(-1);
-  check('menu: up flips back to help page 1', menu.helpPage === 0);
+  menu.move(-1);
+  check('menu: up twice flips back to help page 1', menu.helpPage === 0);
   check('menu: Enter on help returns to the list', menu.select() === MENU_ACTIONS.HOWTO);
   check('menu: list view is showing again', menu.view === MENU_VIEWS.LIST);
   check('menu: menu is still open after leaving help', menu.open === true);
@@ -338,9 +344,10 @@ function runSteps(world, n, inputFn) {
 // labels name real inputs, and the scoring rows match the game's rules.
 {
   const headings = HOW_TO_SECTIONS.map((s) => s.heading);
-  check('howto: four sections', HOW_TO_SECTIONS.length === 4, headings.join(' / '));
-  check('howto: controls, farmer, scoring, tips in order',
-    headings.join('|') === 'CONTROLS|THE FARMER|SCORING|THREE THINGS WORTH KNOWING');
+  check('howto: five sections', HOW_TO_SECTIONS.length === 5, headings.join(' / '));
+  check('howto: controls, farmer, scoring, tips, mastery in order',
+    headings.join('|') ===
+    'CONTROLS|THE FARMER|SCORING|THREE THINGS WORTH KNOWING|MASTER THE RUN');
   const controls = HOW_TO_SECTIONS[0].rows;
   check('howto: controls name jump, slide, hide, dash and pause',
     controls.length === 5 && controls.every((r) => r.keys && r.text.length > 10));
@@ -349,6 +356,30 @@ function runSteps(world, n, inputFn) {
     scoring);
   const tips = HOW_TO_SECTIONS[3].rows.map((r) => r.text).join(' ');
   check('howto: tips warn about reusing a haystack', tips.includes('same haystack twice'));
+  const mastery = HOW_TO_SECTIONS[4].rows;
+  check('howto: mastery page has eight notes', mastery.length === 8);
+  check('howto: mastery rhythm note states the 0.94 s arrival gap',
+    mastery.some((r) => r.text.includes('0.94 s apart')));
+  check('howto: mastery escape note names the 1500 m exit',
+    mastery.some((r) => r.text.includes('1500 m')));
+}
+
+// 19. Pause menu: H jumps straight to help (openHelp), from the list or
+// from a later help page, and does nothing while the menu is closed.
+{
+  const menu = createPauseMenu();
+  check('menu: openHelp reports false while closed', menu.openHelp() === false);
+  check('menu: openHelp leaves a closed menu closed',
+    menu.open === false && menu.view === MENU_VIEWS.LIST);
+  menu.openMenu();
+  check('menu: openHelp opens help from the list', menu.openHelp() === true);
+  check('menu: openHelp shows the help view', menu.view === MENU_VIEWS.HELP);
+  menu.move(1);
+  menu.move(1);
+  check('menu: help sits on page 3 before the jump', menu.helpPage === 2);
+  menu.back();
+  menu.openHelp();
+  check('menu: openHelp restarts on help page 1', menu.helpPage === 0);
 }
 
 console.log(`\n${passed} passed, ${failed} failed${failures.length ? ` — ${failures.join('; ')}` : ''}`);
