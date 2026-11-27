@@ -1,0 +1,162 @@
+// Gobble Dash — deterministic screenshot staging. Each shot plays the real
+// rules forward from a fresh world under a simple autopilot (look ahead,
+// keep clear of hazards, chase safe corn), so every screenshot is a genuine
+// render of the game code and the same seed always gives the same frame:
+//   start  — title screen after 5 s of the living farmyard
+//   play   — mid-run in the farmyard, farmer visible, hazards on screen
+//   end    — the caught end screen (a short-horizon autopilot gets caught)
+//   kitchen — mid-run in the kitchen (stage 2), oven or knife in view
+//   escape — the escaped end screen (a skilled autopilot reaches 1500 m)
+import { DT, GROUND_Y, EXIT_DISTANCE_M } from './config.js';
+
+const SILENT_SFX = {
+  gobble() {}, jump() {}, hit() {}, dash() {}, spotted() {},
+  win() {}, lose() {}, click() {}, setMuted() {},
+};
+
+const EMPTY_INPUT = { jump: false, slide: false, hide: false, dash: false };
+
+function isHazard(kind) {
+  return kind === 'fence' || kind === 'pumpkin' || kind === 'pitchfork' ||
+    kind === 'oven' || kind === 'knife';
+}
+
+// The autopilot: one step of look-ahead per frame. Skilled mode jumps in
+// time, slides under high knives and dashes when the farmer closes in;
+// unskilled mode reacts late and never slides, so it gets caught.
+export function computeAutopilotInput(state, options = {}) {
+  const { skilled = true, shortHorizonPx = 34 } = options;
+  const turkey = state.turkey;
+  const action = { jump: false, slide: false, hide: false, dash: false };
+  if (state.screen !== 'play' || turkey.hiding) return action;
+
+  const turkeyFront = turkey.x + turkey.w;
+  let nearestHazard = null;
+  let nearestTti = Infinity;
+  let nearestGap = Infinity;
+  for (let i = 0; i < state.obstacles.length; i += 1) {
+    const obs = state.obstacles[i];
+    if (!obs.active || !isHazard(obs.kind)) continue;
+    if (obs.x + obs.w < turkey.x - 4) continue;
+    const closingSpeed = Math.max(70, state.speed - (obs.vx || 0));
+    const gap = obs.x - turkeyFront;
+    const tti = gap / closingSpeed;
+    if (tti < nearestTti) {
+      nearestTti = tti;
+      nearestGap = gap;
+      nearestHazard = obs;
+    }
+  }
+
+  if (!skilled) {
+    const horizon = state.distance > EXIT_DISTANCE_M - 260 ? 0 : shortHorizonPx;
+    if (nearestHazard && horizon > 0 && turkey.onGround &&
+      nearestGap <= horizon && nearestGap >= -8) {
+      action.jump = true;
+    }
+    return action;
+  }
+
+  if (nearestHazard) {
+    const isHighKnife =
+      nearestHazard.kind === 'knife' && nearestHazard.y + nearestHazard.h <= GROUND_Y - 34;
+    if (isHighKnife) {
+      if (turkey.onGround && !turkey.sliding && nearestTti <= 0.24 && nearestTti >= -0.04) {
+        action.slide = true;
+      }
+    } else if (turkey.onGround && nearestTti <= 0.215 && nearestTti >= -0.02) {
+      action.jump = true;
+    }
+  } else if (turkey.onGround) {
+    // No hazard near: jump for a high corn cob if one is in reach.
+    for (let i = 0; i < state.obstacles.length; i += 1) {
+      const obs = state.obstacles[i];
+      if (!obs.active || obs.kind !== 'corn') continue;
+      const gap = obs.x - turkeyFront;
+      if (obs.y < GROUND_Y - 65 && gap > 12 && gap < 68) {
+        action.jump = true;
+        break;
+      }
+    }
+  }
+
+  // Dash away when the farmer has crept close and the way ahead is clear.
+  if (
+    !action.jump && !action.slide && turkey.dashCooldown <= 0 &&
+    state.farmer.x > 136 && nearestTti > 0.62
+  ) {
+    action.dash = true;
+  }
+  return action;
+}
+
+export function stageShot(name, world) {
+  const shotName = String(name || 'start').toLowerCase();
+
+  if (shotName === 'start') {
+    for (let i = 0; i < 300; i += 1) world.step(DT, EMPTY_INPUT, SILENT_SFX);
+    return { screen: world.state.screen, best: world.state.best };
+  }
+
+  // Every other shot starts by pressing jump on the title screen.
+  world.step(DT, { jump: true, slide: false, hide: false, dash: false }, SILENT_SFX);
+
+  if (shotName === 'play') {
+    const minSteps = 390;
+    const maxSteps = 520;
+    for (let i = 0; i < maxSteps; i += 1) {
+      const input = computeAutopilotInput(world.state, { skilled: true });
+      world.step(DT, input, SILENT_SFX);
+      if (i >= minSteps && world.state.stage === 0) {
+        const visibleHazards = world.state.obstacles.filter(
+          (o) => o.active && o.x > 290 && o.x < 850,
+        );
+        if (visibleHazards.length >= 2 &&
+          (!world.state.turkey.onGround || world.state.popups.length > 0)) {
+          break;
+        }
+      }
+    }
+    return { screen: world.state.screen, best: world.state.best };
+  }
+
+  if (shotName === 'kitchen') {
+    // Fast-forward with the skilled autopilot into the kitchen (stage 2)
+    // and freeze on a frame with an oven or knife in view.
+    const maxSteps = 6000;
+    for (let i = 0; i < maxSteps; i += 1) {
+      if (world.state.screen !== 'play') break;
+      const input = computeAutopilotInput(world.state, { skilled: true });
+      world.step(DT, input, SILENT_SFX);
+      if (world.state.stage === 2) {
+        const kitchenDanger = world.state.obstacles.some(
+          (o) => o.active && (o.kind === 'oven' || o.kind === 'knife') && o.x > 380 && o.x < 860,
+        );
+        if (kitchenDanger) break;
+      }
+    }
+    return { screen: world.state.screen, best: world.state.best };
+  }
+
+  if (shotName === 'end') {
+    const maxSteps = 5600;
+    for (let i = 0; i < maxSteps; i += 1) {
+      if (world.state.screen === 'over') break;
+      const input = computeAutopilotInput(world.state, { skilled: false, shortHorizonPx: 34 });
+      world.step(DT, input, SILENT_SFX);
+    }
+    return { screen: world.state.screen, best: world.state.best };
+  }
+
+  if (shotName === 'escape') {
+    const maxSteps = 6200;
+    for (let i = 0; i < maxSteps; i += 1) {
+      if (world.state.screen === 'escaped' || world.state.screen === 'over') break;
+      const input = computeAutopilotInput(world.state, { skilled: true });
+      world.step(DT, input, SILENT_SFX);
+    }
+    return { screen: world.state.screen, best: world.state.best };
+  }
+
+  return { screen: world.state.screen, best: world.state.best };
+}
