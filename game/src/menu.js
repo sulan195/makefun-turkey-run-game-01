@@ -60,10 +60,12 @@ export const HOW_TO_SECTIONS = [
   {
     heading: 'SCORING',
     rows: [
-      { keys: '+10', text: 'Every hazard cleared with a clean jump' },
+      { keys: '+10', text: 'Every hazard cleared cleanly — jumped or dodged' },
       { keys: '+50', text: 'Close call — cleared with barely room to spare' },
       { keys: '+25', text: 'Each ear of corn snatched on the run' },
       { keys: '+35', text: 'Stealth bonus for slipping past unseen' },
+      { keys: 'x2 / x3', text: 'Combo — score in a row without taking a hit' },
+      { keys: '+150', text: 'Corn streak — five ears in a row, no hits' },
       { keys: '+100', text: 'Reaching a new stage — and +500 to escape' },
     ],
   },
@@ -73,6 +75,7 @@ export const HOW_TO_SECTIONS = [
       { keys: '1', text: 'Hide only inside a haystack, and only for a moment' },
       { keys: '2', text: 'The same haystack twice costs a life — keep moving' },
       { keys: '3', text: 'Dashing will not save you from a knife in the air' },
+      { keys: '4', text: 'A golden feather saves one life — grab it when you see it' },
     ],
   },
   {
@@ -85,6 +88,7 @@ export const HOW_TO_SECTIONS = [
       { keys: 'ESCAPE', text: 'The exit door waits at 1500 m — reach it and the run is yours' },
       { keys: 'SCORE', text: 'Distance pays a little; clean jumps and close calls pay more' },
       { keys: 'LIVES', text: 'Three hearts, one hit each — a hit buys just over a second' },
+      { keys: 'SPRINT', text: 'The last 100 m is a final sprint — the door is open, run!' },
       { keys: 'RESTART', text: 'A bad start costs nothing — restart from the pause menu' },
     ],
   },

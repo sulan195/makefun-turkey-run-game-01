@@ -14,6 +14,8 @@ export const RESTART_DEBOUNCE_S = 0.5;
 export const PX_PER_METER = 10;
 export const STAGE_LENGTH_M = 500;
 export const EXIT_DISTANCE_M = 1500;
+// The last stretch of the run: the final sprint to the kitchen door.
+export const FINAL_SPRINT_M = 100;
 
 export const PHYSICS = {
   GRAVITY: 2100,
@@ -70,6 +72,12 @@ export const SCORE_RULES = {
   STEALTH_BONUS: 35,
   STAGE_BONUS: 100,
   ESCAPE_BONUS: 500,
+  // Combo: scoring actions in a row without a hit multiply (x2 from 3 in a
+  // row, x3 from 6). Corn streak: every 5th cob in a row pays a flat bonus.
+  CORN_STREAK_N: 5,
+  CORN_STREAK_BONUS: 150,
+  // A spare golden feather (shield already held) pays flat points.
+  FEATHER_BONUS: 25,
 };
 
 export const STAGES = [
@@ -123,6 +131,7 @@ export const OBSTACLE_SPECS = {
   pumpkin: { w: 42, h: 40, vx: -76, vy: 0 },
   haystack: { w: 80, h: 62, vx: 0, vy: 0 },
   corn: { w: 28, h: 32, vx: 0, vy: 0 },
+  feather: { w: 30, h: 34, vx: 0, vy: 0 },
   pitchfork: { w: 26, h: 60, vx: 0, vy: 345 },
   oven: { w: 62, h: 68, vx: 0, vy: 0 },
   knife: { w: 58, h: 20, vx: -162, vy: 0 },

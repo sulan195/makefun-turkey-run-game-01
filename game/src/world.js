@@ -11,6 +11,7 @@ import {
   PX_PER_METER,
   STAGE_LENGTH_M,
   EXIT_DISTANCE_M,
+  FINAL_SPRINT_M,
   PHYSICS,
   TURKEY_SPEC,
   FARMER_SPEC,
@@ -19,6 +20,8 @@ import {
 } from './config.js';
 import { mulberry32, parseSeed, randRange, randChoice, randChance, clamp } from './random.js';
 import { createFarmer, updateFarmer } from './farmer.js';
+import { newCombo, bankAction, eatCorn, breakCombo } from './combo.js';
+import { tryDropFeather, takeFeather, spendFeather } from './pickups.js';
 
 const NOOP_SFX = {
   gobble() {}, jump() {}, hit() {}, dash() {}, spotted() {},
@@ -83,6 +86,16 @@ function addPopup(state, x, y, text, color = '#ffe066') {
     py -= 24;
   }
   state.popups.push({ x, y: py, vy: -46, text, color, life: 0.95, maxLife: 0.95 });
+}
+
+// Bank one action award through the combo meter: the popup shows the
+// multiplied points, with the multiplier named when it is above x1.
+function awardWithCombo(state, base, label, x, y, color = '#ffe066') {
+  const { points, times } = bankAction(state.combo, base);
+  state.score += points;
+  const suffix = times >= 2 ? ` x${times}` : '';
+  addPopup(state, x, y, `+${points} ${label}${suffix}`, color);
+  return points;
 }
 
 function burstFeathers(state, rng, x, y, count, palette) {
@@ -181,7 +194,7 @@ function makeObstacle(id, kind, x, y, w, h, vx, vy, extra = {}) {
   return {
     id, kind, x, y, w, h, vy, vx,
     active: true, scored: false, hitPlayer: false,
-    minGap: 999, rot: 0, useCount: 0, ...extra,
+    minGap: 999, rot: 0, useCount: 0, jumped: false, ...extra,
   };
 }
 
@@ -338,14 +351,31 @@ function spawnNextObstacle(state, rng) {
     }
   }
 
-  const minDelay = stage === 0 ? 1.24 : stage === 1 ? 1.08 : 0.98;
-  const maxDelay = stage === 0 ? 1.68 : stage === 1 ? 1.48 : 1.32;
+  // The final sprint deals hazards faster: the last 100 m must feel like one.
+  const sprintFactor = state.finalSprint ? 0.8 : 1;
+  const minDelay = (stage === 0 ? 1.24 : stage === 1 ? 1.08 : 0.98) * sprintFactor;
+  const maxDelay = (stage === 0 ? 1.68 : stage === 1 ? 1.48 : 1.32) * sprintFactor;
   state.spawnTimer = randRange(rng, minDelay, maxDelay);
+  if (state.stage >= 1) tryDropFeather(state, rng);
   return true;
 }
 
 function damageTurkey(state, sfx, rng, reasonText = '-1 LIFE!') {
   const turkey = state.turkey;
+  // A held golden feather spends itself instead of a heart — and the combo
+  // run survives, because no real damage was taken.
+  if (spendFeather(state)) {
+    turkey.hiding = false;
+    turkey.hideTimer = 0;
+    state.shake = 0.3;
+    state.redFlash = 0.3;
+    burstFeathers(state, rng, turkey.x + turkey.w * 0.5, turkey.y + turkey.h * 0.45,
+      16, ['#ffe066', '#ffd95a', '#ffb703', '#fff6cc']);
+    addPopup(state, turkey.x + 12, turkey.y - 16, 'FEATHER SAVED YOU!', '#ffe066');
+    sfx.hit();
+    return;
+  }
+  breakCombo(state.combo);
   state.lives = Math.max(0, state.lives - 1);
   turkey.invuln = PHYSICS.INVULN_DURATION;
   turkey.hiding = false;
@@ -394,6 +424,11 @@ export function createWorld(seed = DEFAULT_SEED) {
     sinceHaystack: 1,
     distScoreCarry: 0,
     nextObstacleId: 1,
+    combo: newCombo(),
+    hasFeather: false,
+    lastFeatherM: 0,
+    finalSprint: false,
+    sprintBannerShown: false,
     seed: baseSeed,
   };
 
@@ -430,11 +465,17 @@ export function createWorld(seed = DEFAULT_SEED) {
     state.sinceHaystack = 1;
     state.distScoreCarry = 0;
     state.nextObstacleId = 1;
+    state.combo = newCombo();
+    state.hasFeather = false;
+    state.lastFeatherM = 0;
+    state.finalSprint = false;
+    state.sprintBannerShown = false;
     // An opening pair so play feels immediate: fence, then haystack.
     state.obstacles.push(makeObstacle(state.nextObstacleId, 'fence', 650, GROUND_Y - 48, 38, 48, 0, 0));
     state.nextObstacleId += 1;
     state.obstacles.push(makeObstacle(state.nextObstacleId, 'haystack', 865, GROUND_Y - 62, 80, 62, 0, 0));
     state.nextObstacleId += 1;
+    addPopup(state, state.turkey.x + 10, state.turkey.y - 30, 'GO!', '#8ce96a');
   }
 
   function step(dt, input, sfx) {
@@ -492,6 +533,15 @@ export function createWorld(seed = DEFAULT_SEED) {
           if (state.obstacles[i].kind === 'haystack') state.obstacles.splice(i, 1);
         }
       }
+    }
+
+    // The final sprint: the last 100 m to the kitchen door, announced once.
+    if (!state.sprintBannerShown && state.distance >= EXIT_DISTANCE_M - FINAL_SPRINT_M) {
+      state.finalSprint = true;
+      state.sprintBannerShown = true;
+      state.stageBannerTimer = 2.1;
+      addPopup(state, turkey.x + 10, turkey.y - 28, 'FINAL SPRINT!', '#ff9f1c');
+      sound.gobble();
     }
 
     const baseSpeed =
@@ -566,9 +616,8 @@ export function createWorld(seed = DEFAULT_SEED) {
         turkey.hiding = false;
         turkey.hideTimer = 0;
         if (completed) {
-          state.score += SCORE_RULES.STEALTH_BONUS;
+          awardWithCombo(state, SCORE_RULES.STEALTH_BONUS, 'STEALTH!', turkey.x + 8, turkey.y - 20, '#8ce96a');
           state.farmer.x = Math.max(FARMER_SPEC.MIN_X, state.farmer.x - 45);
-          addPopup(state, turkey.x + 8, turkey.y - 20, `+${SCORE_RULES.STEALTH_BONUS} STEALTH!`, '#8ce96a');
           burstFeathers(state, rng, turkey.x + 20, turkey.y + 20, 8, ['#e9c46a', '#f4d35e']);
         }
       }
@@ -695,9 +744,29 @@ export function createWorld(seed = DEFAULT_SEED) {
       if (obs.kind === 'corn') {
         if (boxesOverlap(turkeyHurtbox, obs)) {
           obs.active = false;
-          state.score += SCORE_RULES.CORN_BONUS;
-          addPopup(state, obs.x, obs.y - 10, `+${SCORE_RULES.CORN_BONUS} CORN`, '#ffd95a');
+          awardWithCombo(state, SCORE_RULES.CORN_BONUS, 'CORN', obs.x, obs.y - 10, '#ffd95a');
+          if (eatCorn(state.combo)) {
+            state.score += SCORE_RULES.CORN_STREAK_BONUS;
+            addPopup(state, obs.x, obs.y - 34, `+${SCORE_RULES.CORN_STREAK_BONUS} CORN STREAK!`, '#ffd95a');
+          }
           burstFeathers(state, rng, obs.x + 14, obs.y + 14, 7, ['#ffd95a', '#8ce96a', '#fff6cc']);
+          sound.gobble();
+          state.obstacles.splice(i, 1);
+        }
+        continue;
+      }
+
+      if (obs.kind === 'feather') {
+        if (boxesOverlap(turkeyHurtbox, obs)) {
+          obs.active = false;
+          const result = takeFeather(state);
+          if (result === 'shield') {
+            addPopup(state, obs.x, obs.y - 10, 'FEATHER SHIELD!', '#ffe066');
+          } else {
+            state.score += SCORE_RULES.FEATHER_BONUS;
+            addPopup(state, obs.x, obs.y - 10, `+${SCORE_RULES.FEATHER_BONUS} FEATHER`, '#ffe066');
+          }
+          burstFeathers(state, rng, obs.x + 14, obs.y + 14, 9, ['#ffe066', '#ffd95a', '#fff6cc']);
           sound.gobble();
           state.obstacles.splice(i, 1);
         }
@@ -712,6 +781,12 @@ export function createWorld(seed = DEFAULT_SEED) {
           h: Math.max(8, obs.h - 6),
         };
         obs.minGap = Math.min(obs.minGap, boxClearance(turkeyHurtbox, obsBox));
+        // Remember whether the turkey was airborne while crossing this
+        // hazard, so a clean pass reads JUMP when it was jumped and DODGE
+        // when it was slid or dashed under.
+        if (!turkey.onGround && obs.x < turkey.x + turkey.w && obs.x + obs.w > turkey.x) {
+          obs.jumped = true;
+        }
         if (boxesOverlap(turkeyHurtbox, obsBox)) {
           obs.hitPlayer = true;
           if (!tookDamageThisStep && turkey.invuln <= 0) {
@@ -722,11 +797,9 @@ export function createWorld(seed = DEFAULT_SEED) {
         } else if (!obs.scored && !obs.hitPlayer && obs.x + obs.w < turkey.x) {
           obs.scored = true;
           if (obs.minGap <= SCORE_RULES.CLOSE_CALL_MARGIN) {
-            state.score += SCORE_RULES.CLOSE_CALL;
-            addPopup(state, turkey.x + 14, turkey.y - 20, `+${SCORE_RULES.CLOSE_CALL} CLOSE CALL!`, '#ffd447');
+            awardWithCombo(state, SCORE_RULES.CLOSE_CALL, 'CLOSE CALL!', turkey.x + 14, turkey.y - 20, '#ffd447');
           } else {
-            state.score += SCORE_RULES.JUMP_CLEAR;
-            addPopup(state, turkey.x + 14, turkey.y - 14, `+${SCORE_RULES.JUMP_CLEAR} JUMP`, '#fff1b8');
+            awardWithCombo(state, SCORE_RULES.JUMP_CLEAR, obs.jumped ? 'JUMP' : 'DODGE', turkey.x + 14, turkey.y - 14, '#fff1b8');
           }
         }
       }

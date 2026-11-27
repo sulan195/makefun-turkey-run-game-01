@@ -4,6 +4,8 @@
 import { createWorld, loadBestScore } from '../game/src/world.js';
 import { computeAutopilotInput, stageShot } from '../game/src/shots.js';
 import { createPauseMenu, MENU_ACTIONS, MENU_VIEWS, HOW_TO_SECTIONS } from '../game/src/menu.js';
+import { newCombo, comboTimes, bankAction, eatCorn, breakCombo } from '../game/src/combo.js';
+import { tryDropFeather, takeFeather, spendFeather } from '../game/src/pickups.js';
 import { DT, EXIT_DISTANCE_M } from '../game/src/config.js';
 
 const SILENT = {
@@ -352,12 +354,12 @@ function runSteps(world, n, inputFn) {
   check('howto: controls name jump, slide, hide, dash and pause',
     controls.length === 5 && controls.every((r) => r.keys && r.text.length > 10));
   const scoring = HOW_TO_SECTIONS[2].rows.map((r) => r.keys).join(',');
-  check('howto: scoring rows match the score rules', scoring === '+10,+50,+25,+35,+100',
+  check('howto: scoring rows match the score rules', scoring === '+10,+50,+25,+35,x2 / x3,+150,+100',
     scoring);
   const tips = HOW_TO_SECTIONS[3].rows.map((r) => r.text).join(' ');
   check('howto: tips warn about reusing a haystack', tips.includes('same haystack twice'));
   const mastery = HOW_TO_SECTIONS[4].rows;
-  check('howto: mastery page has eight notes', mastery.length === 8);
+  check('howto: mastery page has nine notes', mastery.length === 9);
   check('howto: mastery rhythm note states the 0.94 s arrival gap',
     mastery.some((r) => r.text.includes('0.94 s apart')));
   check('howto: mastery escape note names the 1500 m exit',
@@ -380,6 +382,172 @@ function runSteps(world, n, inputFn) {
   menu.back();
   menu.openHelp();
   check('menu: openHelp restarts on help page 1', menu.helpPage === 0);
+}
+
+// 20. Combo meter: tiers, banking, corn streak, reset.
+{
+  const combo = newCombo();
+  check('combo: x1 at run 0-2', comboTimes(0) === 1 && comboTimes(2) === 1);
+  check('combo: x2 at run 3-5', comboTimes(3) === 2 && comboTimes(5) === 2);
+  check('combo: x3 at run 6+', comboTimes(6) === 3 && comboTimes(12) === 3);
+  const first = bankAction(combo, 10);
+  check('combo: first action pays base x1', first.points === 10 && first.times === 1, JSON.stringify(first));
+  bankAction(combo, 10);
+  bankAction(combo, 10);
+  const boosted = bankAction(combo, 50);
+  check('combo: fourth action pays x2', boosted.points === 100 && boosted.times === 2, JSON.stringify(boosted));
+  const streak =
+    eatCorn(combo) === false && eatCorn(combo) === false && eatCorn(combo) === false &&
+    eatCorn(combo) === false && eatCorn(combo) === true;
+  check('combo: corn streak pays on the 5th cob', streak);
+  check('combo: streak restarts after paying', eatCorn(combo) === false);
+  breakCombo(combo);
+  check('combo: reset zeroes run and streak', combo.run === 0 && combo.cornRun === 0);
+}
+
+// 21. Feather pickup: collect, no stacking, absorbs one hit.
+{
+  const world = createWorld(20261126);
+  world.step(DT, { ...IDLE, jump: true }, SILENT);
+  check('feather: none held at start', world.state.hasFeather === false);
+  world.state.obstacles.push({
+    id: 999, kind: 'feather', x: world.state.turkey.x, y: world.state.turkey.y - 10, w: 30, h: 34,
+    vx: 0, vy: 0, active: true, scored: false, hitPlayer: false, minGap: 999, rot: 0, useCount: 0,
+  });
+  world.step(DT, IDLE, SILENT);
+  check('feather: touching one arms the shield', world.state.hasFeather === true);
+  // A second feather while shielded pays points instead of stacking.
+  world.state.obstacles.push({
+    id: 998, kind: 'feather', x: world.state.turkey.x, y: world.state.turkey.y - 10, w: 30, h: 34,
+    vx: 0, vy: 0, active: true, scored: false, hitPlayer: false, minGap: 999, rot: 0, useCount: 0,
+  });
+  const scoreBefore = world.state.score;
+  world.step(DT, IDLE, SILENT);
+  check('feather: spare feather pays +25, shield stays',
+    world.state.hasFeather === true && world.state.score >= scoreBefore + 25,
+    `score ${scoreBefore} -> ${world.state.score}`);
+  // The shield absorbs the next hit: no life lost.
+  world.state.obstacles.push({
+    id: 997, kind: 'fence', x: world.state.turkey.x, y: 452 - 48, w: 38, h: 48,
+    vx: 0, vy: 0, active: true, scored: false, hitPlayer: false, minGap: 999, rot: 0, useCount: 0,
+  });
+  const livesBefore = world.state.lives;
+  world.step(DT, IDLE, SILENT);
+  check('feather: hit spends the shield, life kept',
+    world.state.lives === livesBefore && world.state.hasFeather === false,
+    `lives=${world.state.lives}`);
+}
+
+// 22. Combo resets on a real hit.
+{
+  const world = createWorld(20261126);
+  world.step(DT, { ...IDLE, jump: true }, SILENT);
+  world.state.combo.run = 5;
+  world.state.combo.cornRun = 3;
+  world.state.obstacles.push({
+    id: 999, kind: 'fence', x: world.state.turkey.x, y: 452 - 48, w: 38, h: 48,
+    vx: 0, vy: 0, active: true, scored: false, hitPlayer: false, minGap: 999, rot: 0, useCount: 0,
+  });
+  const livesBefore = world.state.lives;
+  world.step(DT, IDLE, SILENT);
+  check('combo: a real hit resets run and streak',
+    world.state.combo.run === 0 && world.state.combo.cornRun === 0);
+  check('combo: a real hit still costs a life', world.state.lives === livesBefore - 1);
+}
+
+// 23. Final sprint + sprint shot staging.
+{
+  const world = createWorld(20261126);
+  const staged = stageShot('sprint', world);
+  console.log(`       sprint shot: screen=${staged.screen} dist=${world.state.distance.toFixed(0)}m finalSprint=${world.state.finalSprint} stage=${world.state.stage}`);
+  check('sprint shot: still playing in the final sprint',
+    staged.screen === 'play' && world.state.finalSprint === true,
+    `screen=${staged.screen} finalSprint=${world.state.finalSprint}`);
+  check('sprint shot: distance past 1440 m', world.state.distance >= 1440, `dist=${world.state.distance}`);
+  const danger = world.state.obstacles.filter(
+    (o) => o.active && (o.kind === 'oven' || o.kind === 'knife') && o.x > 380 && o.x < 860,
+  ).length;
+  check('sprint shot: oven or knife in frame', danger >= 1, `danger=${danger}`);
+  const doorX = world.state.turkey.x + (EXIT_DISTANCE_M - world.state.distance) * 10;
+  check('sprint shot: exit door on screen', doorX > 0 && doorX + 76 <= 960, `doorX=${doorX.toFixed(0)}`);
+  check('sprint shot: combo run at x3 tier', world.state.combo.run >= 6, `run=${world.state.combo.run}`);
+  check('sprint shot: farmer is cornering', world.state.farmer.mode === 'corner', `mode=${world.state.farmer.mode}`);
+}
+
+// 24. Sprint shot is deterministic.
+{
+  function sprintSim(seed) {
+    const simWorld = createWorld(seed);
+    const simStaged = stageShot('sprint', simWorld);
+    return {
+      screen: simStaged.screen, score: simWorld.state.score,
+      distance: simWorld.state.distance, lives: simWorld.state.lives,
+      finalSprint: simWorld.state.finalSprint,
+    };
+  }
+  const a = sprintSim(20261126);
+  const b = sprintSim(20261126);
+  check('sprint shot: identical runs match', JSON.stringify(a) === JSON.stringify(b), JSON.stringify([a, b]));
+}
+
+// 25. Feather helpers are pure state changes.
+{
+  const st = { hasFeather: false, turkey: { invuln: 0 } };
+  check('pickups: take arms the shield', takeFeather(st) === 'shield' && st.hasFeather === true);
+  check('pickups: second take scores instead', takeFeather(st) === 'scored' && st.hasFeather === true);
+  check('pickups: spend consumes shield + sets invuln',
+    spendFeather(st) === true && st.hasFeather === false && st.turkey.invuln > 0);
+  check('pickups: spend with no feather is false', spendFeather(st) === false);
+  check('pickups: drop refused before stage 1',
+    tryDropFeather({ stage: 0, distance: 600, obstacles: [], lastFeatherM: 0, nextObstacleId: 1 }, () => 0.9) === null);
+  const dropState = { stage: 1, distance: 600, obstacles: [], lastFeatherM: 0, nextObstacleId: 7 };
+  const dropped = tryDropFeather(dropState, () => 0.1);
+  check('pickups: drop deals a feather past 520 m',
+    dropped !== null && dropped.kind === 'feather' && dropState.nextObstacleId === 8,
+    JSON.stringify(dropped && dropped.kind));
+  check('pickups: second drop blocked while one is live', tryDropFeather(dropState, () => 0.1) === null);
+}
+
+// 26. Feather drops trail the hazard instead of overlapping it.
+{
+  const dropState = { stage: 1, distance: 600, obstacles: [], lastFeatherM: 0, nextObstacleId: 7 };
+  // A hazard at the spawn point, exactly where a naive drop would land.
+  dropState.obstacles.push({
+    id: 3, kind: 'oven', x: 960 + 48, y: 452 - 60, w: 56, h: 60,
+    vx: 0, vy: 0, active: true, scored: false, hitPlayer: false, minGap: 999, rot: 0, useCount: 0,
+  });
+  const dropped = tryDropFeather(dropState, () => 0.1);
+  check('pickups: drop lands clear of the hazard',
+    dropped !== null && dropped.x >= 960 + 288,
+    JSON.stringify(dropped && dropped.x));
+  // A blocked lane is skipped, not forced.
+  const blockedState = { stage: 1, distance: 600, obstacles: [], lastFeatherM: 0, nextObstacleId: 7 };
+  blockedState.obstacles.push({
+    id: 3, kind: 'oven', x: 1200, y: 300, w: 200, h: 200,
+    vx: 0, vy: 0, active: true, scored: false, hitPlayer: false, minGap: 999, rot: 0, useCount: 0,
+  });
+  check('pickups: drop skipped when the lane is occupied',
+    tryDropFeather(blockedState, () => 0.1) === null);
+}
+
+// 27. Clean passes label honestly: jumped hazards read JUMP, slid-under read DODGE.
+{
+  const world = createWorld(20261126);
+  world.step(DT, { ...IDLE, jump: true }, SILENT);
+  world.state.turkey.sliding = true;
+  world.state.turkey.slideTimer = 0.5;
+  world.state.turkey.h = 28;
+  world.state.turkey.y = 452 - 28;
+  world.state.obstacles.push({
+    id: 999, kind: 'knife', x: world.state.turkey.x + 10, y: 452 - 62, w: 52, h: 20,
+    vx: 0, vy: 0, active: true, scored: false, hitPlayer: false, minGap: 999, rot: 0, useCount: 0, highLane: true,
+  });
+  for (let i = 0; i < 40 && world.state.screen === 'play'; i += 1) {
+    world.step(DT, IDLE, SILENT);
+  }
+  const dodgePopup = world.state.popups.some((p) => p.text.includes('DODGE'));
+  check('scoring: sliding under a knife awards DODGE, not JUMP', dodgePopup,
+    world.state.popups.map((p) => p.text).join(' | '));
 }
 
 console.log(`\n${passed} passed, ${failed} failed${failures.length ? ` — ${failures.join('; ')}` : ''}`);

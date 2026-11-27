@@ -176,6 +176,32 @@ export function stageShot(name, world) {
     return { screen: world.state.screen, best: world.state.best };
   }
 
+  if (shotName === 'sprint') {
+    // Fast-forward with the skilled autopilot into the final sprint (the
+    // last 100 m) and freeze on a frame with the EXIT door fully in view,
+    // the farmer cornering, and an oven or knife threatening. The door's
+    // left edge is turkey.x + remaining*10, so it is fully visible only
+    // once the turkey is within ~64 m of the exit.
+    const maxSteps = 6200;
+    for (let i = 0; i < maxSteps; i += 1) {
+      if (world.state.screen !== 'play') break;
+      const input = computeAutopilotInput(world.state, { skilled: true });
+      world.step(DT, input, SILENT_SFX);
+      if (
+        world.state.finalSprint &&
+        world.state.distance >= 1440 &&
+        world.state.combo.run >= 6 &&
+        world.state.farmer.mode === 'corner' &&
+        world.state.obstacles.some(
+          (o) => o.active && (o.kind === 'oven' || o.kind === 'knife') && o.x > 380 && o.x < 860,
+        )
+      ) {
+        break;
+      }
+    }
+    return { screen: world.state.screen, best: world.state.best };
+  }
+
   if (shotName === 'end') {
     const maxSteps = 5600;
     for (let i = 0; i < maxSteps; i += 1) {

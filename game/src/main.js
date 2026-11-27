@@ -27,7 +27,7 @@ export function resizeCanvas(canvas) {
 export function parseLaunchConfig(searchString) {
   const params = new URLSearchParams(searchString || '');
   const rawShot = params.get('shot');
-  const validShots = new Set(['start', 'play', 'end', 'kitchen', 'escape', 'hide']);
+  const validShots = new Set(['start', 'play', 'end', 'kitchen', 'escape', 'hide', 'sprint']);
   const shot = rawShot && validShots.has(rawShot.toLowerCase()) ? rawShot.toLowerCase() : null;
   const seed = parseSeed(params.get('seed'), DEFAULT_SEED);
   return { shot, seed };

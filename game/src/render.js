@@ -18,6 +18,7 @@ import {
 } from './config.js';
 import { clamp } from './random.js';
 import { MENU_VIEWS } from './menu.js';
+import { comboTimes } from './combo.js';
 
 const FONT = '"Trebuchet MS", "Segoe UI", system-ui, sans-serif';
 
@@ -126,6 +127,36 @@ function drawFarmyardBackdrop(ctx, scrollPx, time) {
     // circles.
     ctx.fillStyle = '#3d1f10';
     ctx.fillRect(tx - 4, baseY - 14, 8, 20);
+  }
+
+  // A scarecrow on a post and a low fence row along the horizon, scrolling
+  // with the farmyard so the edges never feel empty.
+  const scareX = ((420 - scrollPx * 0.28) % 1400 + 1400) % 1400 - 180;
+  ctx.fillStyle = '#4a2c12';
+  ctx.fillRect(scareX - 3, GROUND_Y - 96, 6, 96);
+  ctx.fillRect(scareX - 26, GROUND_Y - 82, 52, 5);
+  ctx.fillStyle = '#e9c46a';
+  ctx.beginPath();
+  ctx.arc(scareX, GROUND_Y - 102, 12, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#6e3b12';
+  ctx.beginPath();
+  ctx.moveTo(scareX - 16, GROUND_Y - 110);
+  ctx.lineTo(scareX + 16, GROUND_Y - 110);
+  ctx.lineTo(scareX + 10, GROUND_Y - 118);
+  ctx.lineTo(scareX - 10, GROUND_Y - 118);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#5e3c12';
+  ctx.lineWidth = 3;
+  const fenceOff = -(scrollPx * 0.5) % 90;
+  for (let x = fenceOff; x < WIDTH + 90; x += 90) {
+    ctx.beginPath();
+    ctx.moveTo(x, GROUND_Y - 18);
+    ctx.lineTo(x, GROUND_Y);
+    ctx.moveTo(x + 3, GROUND_Y - 12);
+    ctx.lineTo(x + 87, GROUND_Y - 12);
+    ctx.stroke();
   }
 }
 
@@ -493,6 +524,33 @@ function drawCorn(ctx, obs, time) {
   ctx.quadraticCurveTo(12, 14, 9, 2);
   ctx.closePath();
   ctx.fill();
+  ctx.restore();
+}
+
+function drawFeather(ctx, obs, time) {
+  const bob = Math.sin(time * 5 + obs.id) * 3;
+  const cx = obs.x + obs.w * 0.5;
+  const cy = obs.y + obs.h * 0.5 + bob;
+  ctx.save();
+  ctx.fillStyle = 'rgba(255, 224, 102, 0.26)';
+  ctx.beginPath();
+  ctx.arc(cx, cy, 21, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.translate(cx, cy);
+  ctx.rotate(-0.5);
+  ctx.fillStyle = '#ffe066';
+  ctx.strokeStyle = '#8a6d1b';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.ellipse(0, 0, 13, 6, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+  ctx.strokeStyle = '#fff3b0';
+  ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(-11, 0);
+  ctx.lineTo(11, 0);
+  ctx.stroke();
   ctx.restore();
 }
 
@@ -912,6 +970,36 @@ function drawHud(ctx, state, assets) {
   ctx.font = `bold 14px ${FONT}`;
   ctx.textAlign = 'center';
   ctx.fillText(dashReady ? 'DASH [SHIFT]' : `DASH ${state.turkey.dashCooldown.toFixed(1)}s`, 777, 36);
+  // Combo meter + feather shield: two small pills under the score pill,
+  // only while they mean something.
+  if (state.combo) {
+    const times = comboTimes(state.combo.run);
+    if (times >= 2) {
+      drawPanel(ctx, 14, 58, 150, 30, 'rgba(28, 13, 6, 0.84)', '#ffd166', 8);
+      ctx.fillStyle = '#ffd166';
+      ctx.font = `bold 16px ${FONT}`;
+      ctx.textAlign = 'left';
+      ctx.fillText(`COMBO x${times}`, 26, 79);
+      ctx.fillStyle = '#fff5e1';
+      ctx.textAlign = 'right';
+      ctx.fillText(`${state.combo.run}`, 152, 79);
+    }
+    if (state.hasFeather) {
+      drawPanel(ctx, 170, 58, 150, 30, 'rgba(28, 13, 6, 0.84)', '#ffe066', 8);
+      ctx.save();
+      ctx.translate(192, 73);
+      ctx.rotate(-0.5);
+      ctx.fillStyle = '#ffe066';
+      ctx.beginPath();
+      ctx.ellipse(0, 0, 10, 5, 0, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+      ctx.fillStyle = '#ffe066';
+      ctx.font = `bold 14px ${FONT}`;
+      ctx.textAlign = 'left';
+      ctx.fillText('FEATHER', 208, 78);
+    }
+  }
   // Mute and pause buttons (far right).
   const muted = Boolean(assets && assets.muted);
   const paused = Boolean(assets && assets.paused);
@@ -1111,6 +1199,7 @@ export function draw(ctx, state, assets = {}) {
     if (obs.kind === 'fence') drawFenceOrBale(ctx, obs);
     else if (obs.kind === 'pumpkin') drawPumpkin(ctx, obs);
     else if (obs.kind === 'corn') drawCorn(ctx, obs, state.time);
+    else if (obs.kind === 'feather') drawFeather(ctx, obs, state.time);
     else if (obs.kind === 'pitchfork') drawPitchfork(ctx, obs);
     else if (obs.kind === 'oven') drawOven(ctx, obs, state.time);
     else if (obs.kind === 'knife') drawCarvingKnife(ctx, obs);
@@ -1137,6 +1226,13 @@ export function draw(ctx, state, assets = {}) {
     ctx.fillText(muted ? 'M✕' : 'M♪', UI_BUTTONS.MUTE.x + 19, UI_BUTTONS.MUTE.y + 24);
   } else {
     drawHud(ctx, state, assets);
+    if (state.screen === 'play' && state.finalSprint && state.stageBannerTimer > 0) {
+      drawPanel(ctx, WIDTH * 0.5 - 170, 64, 340, 40, 'rgba(60, 18, 10, 0.88)', '#ff9f1c', 10);
+      ctx.fillStyle = '#ffd166';
+      ctx.font = `bold 17px ${FONT}`;
+      ctx.textAlign = 'center';
+      ctx.fillText('FINAL SPRINT — 100m TO FREEDOM!', WIDTH * 0.5, 90);
+    }
     if (state.screen === 'over' || state.screen === 'escaped') {
       drawEndOverlay(ctx, state);
     } else if (assets && assets.paused) {
