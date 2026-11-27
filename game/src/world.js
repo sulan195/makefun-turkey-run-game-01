@@ -70,8 +70,19 @@ function newTurkey() {
   };
 }
 
+// Popups stack instead of overlapping: a new popup that would land on top of
+// a live one (same neighbourhood, e.g. stage bonus + DASH! in one frame) is
+// shifted up one line per collision, so every popup stays readable.
 function addPopup(state, x, y, text, color = '#ffe066') {
-  state.popups.push({ x, y, vy: -46, text, color, life: 0.95, maxLife: 0.95 });
+  let py = y;
+  for (let guard = 0; guard < 4; guard += 1) {
+    const clash = state.popups.some(
+      (p) => Math.abs(p.x - x) < 60 && Math.abs(p.y - py) < 24,
+    );
+    if (!clash) break;
+    py -= 24;
+  }
+  state.popups.push({ x, y: py, vy: -46, text, color, life: 0.95, maxLife: 0.95 });
 }
 
 function burstFeathers(state, rng, x, y, count, palette) {

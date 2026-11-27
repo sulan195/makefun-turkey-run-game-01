@@ -113,14 +113,17 @@ function drawFarmyardBackdrop(ctx, scrollPx, time) {
   for (let i = 0; i < 7; i += 1) {
     const tx = ((i * 165 - scrollPx * 0.35) % (WIDTH + 160) + WIDTH + 160) % (WIDTH + 160) - 80;
     const baseY = GROUND_Y - 42;
-    ctx.fillStyle = '#3d1f10';
-    ctx.fillRect(tx - 4, baseY - 26, 8, 32);
     ctx.fillStyle = treeColors[i % treeColors.length];
     ctx.beginPath();
     ctx.arc(tx, baseY - 38, 24, 0, Math.PI * 2);
     ctx.arc(tx - 14, baseY - 28, 17, 0, Math.PI * 2);
     ctx.arc(tx + 14, baseY - 28, 17, 0, Math.PI * 2);
     ctx.fill();
+    // Short trunk, drawn AFTER the canopy and only below its lowest curve,
+    // so no dark wedge of trunk shows through the notch between the canopy
+    // circles.
+    ctx.fillStyle = '#3d1f10';
+    ctx.fillRect(tx - 4, baseY - 14, 8, 20);
   }
 }
 
@@ -194,10 +197,19 @@ function drawKitchenBackdrop(ctx, scrollPx) {
   const uOff = -(scrollPx * 0.45) % unitStep;
   for (let x = uOff - 120; x < WIDTH + 160; x += unitStep) {
     drawPanel(ctx, x, 92, 112, 132, '#f4a949', '#5a291b', 6);
-    ctx.fillStyle = '#d96326';
+    // The view outside: one low sun over dark hills, so the window reads as
+    // a window instead of two abstract orange discs.
+    ctx.fillStyle = '#f2b63d';
     ctx.beginPath();
-    ctx.arc(x + 34, 196, 26, 0, Math.PI * 2);
-    ctx.arc(x + 78, 188, 30, 0, Math.PI * 2);
+    ctx.arc(x + 78, 122, 20, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = '#8a3b1f';
+    ctx.beginPath();
+    ctx.moveTo(x, 224);
+    ctx.lineTo(x, 196);
+    ctx.quadraticCurveTo(x + 52, 168, x + 112, 192);
+    ctx.lineTo(x + 112, 224);
+    ctx.closePath();
     ctx.fill();
     ctx.strokeStyle = '#5a291b';
     ctx.lineWidth = 4;
@@ -327,7 +339,12 @@ function drawVisionCone(ctx, state) {
     grad.addColorStop(0, 'rgba(255, 222, 89, 0.36)');
     grad.addColorStop(1, 'rgba(255, 200, 60, 0.02)');
   }
+  // The vision cone never paints below the ground line: clip the sector to
+  // the sky, so the dashed edge stops at the dirt instead of cutting through it.
   ctx.save();
+  ctx.beginPath();
+  ctx.rect(0, 0, WIDTH, GROUND_Y);
+  ctx.clip();
   ctx.beginPath();
   ctx.moveTo(eyeX, eyeY);
   ctx.arc(eyeX, eyeY, range, a0, a1);
@@ -817,6 +834,10 @@ function drawParticlesAndPopups(ctx, state) {
     ctx.globalAlpha = alpha;
     ctx.font = `bold 18px ${FONT}`;
     ctx.textAlign = 'center';
+    // Dark pill behind the text so popups stay readable over any backdrop
+    // (hills, trees, oven glow) instead of sinking into it.
+    const tw = ctx.measureText(pop.text).width;
+    drawPanel(ctx, pop.x - tw / 2 - 10, pop.y - 21, tw + 20, 27, 'rgba(24, 12, 5, 0.62)', 'rgba(255, 214, 102, 0.0)', 9);
     ctx.lineWidth = 4;
     ctx.strokeStyle = 'rgba(22, 10, 4, 0.92)';
     ctx.strokeText(pop.text, pop.x, pop.y);
