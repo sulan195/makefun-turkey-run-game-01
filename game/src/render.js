@@ -14,8 +14,10 @@ import {
   FARMER_SPEC,
   STAGES,
   UI_BUTTONS,
+  MENU,
 } from './config.js';
 import { clamp } from './random.js';
+import { MENU_VIEWS } from './menu.js';
 
 const FONT = '"Trebuchet MS", "Segoe UI", system-ui, sans-serif';
 
@@ -996,15 +998,95 @@ function drawEndOverlay(ctx, state) {
   ctx.fillText('PRESS SPACE OR CLICK TO RESTART', WIDTH * 0.5, btnY + 31);
 }
 
-function drawPauseOverlay(ctx) {
-  drawPanel(ctx, 290, 150, 380, 170, 'rgba(24, 12, 6, 0.92)', '#f4b942', 16);
+function drawPauseMenuList(ctx, menu) {
+  const snap = menu.snapshot();
+  const panel = snap.panel;
+  drawPanel(ctx, panel.x, panel.y, panel.w, panel.h, MENU.PANEL_BG, MENU.PANEL_BORDER, 16);
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#ffd166';
+  ctx.fillStyle = MENU.TITLE_COLOR;
   ctx.font = `900 38px ${FONT}`;
-  ctx.fillText('PAUSED', WIDTH * 0.5, 212);
-  ctx.fillStyle = '#fff5e1';
-  ctx.font = `bold 18px ${FONT}`;
-  ctx.fillText('Press P, ESC, or Click to Resume', WIDTH * 0.5, 266);
+  ctx.fillText('PAUSED', WIDTH * 0.5, panel.y + 62);
+
+  const firstRowY = panel.y + 112;
+  const rowH = 52;
+  for (let i = 0; i < snap.items.length; i += 1) {
+    const item = snap.items[i];
+    const rowY = firstRowY + i * rowH;
+    if (item.selected) {
+      drawPanel(ctx, panel.x + 34, rowY, panel.w - 68, 42, MENU.SELECT_BG, '#ffe382', 10);
+      ctx.fillStyle = MENU.SELECT_COLOR;
+    } else {
+      ctx.fillStyle = MENU.TEXT_COLOR;
+    }
+    ctx.font = `bold 19px ${FONT}`;
+    ctx.fillText(item.label, WIDTH * 0.5, rowY + 29);
+  }
+
+  ctx.fillStyle = MENU.DIM_COLOR;
+  ctx.font = `bold 15px ${FONT}`;
+  ctx.fillText('UP / DOWN to choose  ·  ENTER to confirm', WIDTH * 0.5, panel.y + panel.h - 38);
+  ctx.fillText('P / ESC to resume', WIDTH * 0.5, panel.y + panel.h - 18);
+}
+
+function drawHelpPanel(ctx, menu) {
+  const snap = menu.snapshot();
+  const panel = snap.helpPanel;
+  drawPanel(ctx, panel.x, panel.y, panel.w, panel.h, MENU.PANEL_BG, MENU.PANEL_BORDER, 16);
+  ctx.textAlign = 'center';
+  ctx.fillStyle = MENU.TITLE_COLOR;
+  ctx.font = `900 30px ${FONT}`;
+  ctx.fillText('HOW TO PLAY', WIDTH * 0.5, panel.y + 44);
+
+  let y = panel.y + 78;
+  ctx.textAlign = 'left';
+  for (let s = 0; s < snap.helpSections.length; s += 1) {
+    const section = snap.helpSections[s];
+    ctx.fillStyle = MENU.TITLE_COLOR;
+    ctx.font = `900 16px ${FONT}`;
+    ctx.fillText(section.heading, panel.x + 28, y);
+    y += 26;
+    for (let r = 0; r < section.rows.length; r += 1) {
+      const row = section.rows[r];
+      // Key chip, then the sentence beside it.
+      ctx.font = `bold 13px ${FONT}`;
+      const chipW = ctx.measureText(row.keys).width + 18;
+      drawPanel(ctx, panel.x + 28, y - 15, chipW, 22, MENU.KEY_BG, MENU.PANEL_BORDER, 6);
+      ctx.fillStyle = MENU.TITLE_COLOR;
+      ctx.textAlign = 'center';
+      ctx.fillText(row.keys, panel.x + 28 + chipW * 0.5, y + 1);
+      ctx.fillStyle = MENU.TEXT_COLOR;
+      ctx.textAlign = 'left';
+      ctx.font = `16px ${FONT}`;
+      ctx.fillText(row.text, panel.x + 42 + chipW, y + 1);
+      y += 27;
+    }
+    y += 8;
+  }
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = MENU.DIM_COLOR;
+  ctx.font = `bold 15px ${FONT}`;
+  ctx.fillText(`PAGE ${snap.helpPage + 1} OF ${snap.helpPages}  ·  UP / DOWN for the other page`,
+    WIDTH * 0.5, panel.y + panel.h - 38);
+  ctx.fillText('ENTER or ESC to go back', WIDTH * 0.5, panel.y + panel.h - 16);
+}
+
+function drawPauseOverlay(ctx, menu) {
+  // No menu attached (an older caller, or a shot): the plain panel the
+  // game always had, so the pause screen never comes up blank.
+  if (!menu || !menu.open) {
+    drawPanel(ctx, 290, 150, 380, 170, 'rgba(24, 12, 6, 0.92)', '#f4b942', 16);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#ffd166';
+    ctx.font = `900 38px ${FONT}`;
+    ctx.fillText('PAUSED', WIDTH * 0.5, 212);
+    ctx.fillStyle = '#fff5e1';
+    ctx.font = `bold 18px ${FONT}`;
+    ctx.fillText('Press P, ESC, or Click to Resume', WIDTH * 0.5, 266);
+    return;
+  }
+  if (menu.view === MENU_VIEWS.HELP) drawHelpPanel(ctx, menu);
+  else drawPauseMenuList(ctx, menu);
 }
 
 export function draw(ctx, state, assets = {}) {
@@ -1058,7 +1140,7 @@ export function draw(ctx, state, assets = {}) {
     if (state.screen === 'over' || state.screen === 'escaped') {
       drawEndOverlay(ctx, state);
     } else if (assets && assets.paused) {
-      drawPauseOverlay(ctx);
+      drawPauseOverlay(ctx, assets.menu);
     }
   }
 }

@@ -3,6 +3,7 @@
 // Run: node tests/playtest.mjs
 import { createWorld, loadBestScore } from '../game/src/world.js';
 import { computeAutopilotInput, stageShot } from '../game/src/shots.js';
+import { createPauseMenu, MENU_ACTIONS, MENU_VIEWS, HOW_TO_SECTIONS } from '../game/src/menu.js';
 import { DT, EXIT_DISTANCE_M } from '../game/src/config.js';
 
 const SILENT = {
@@ -252,6 +253,102 @@ function runSteps(world, n, inputFn) {
   check('dash: farmer pushed back', world.state.farmer.x <= farmerBefore, `farmer ${farmerBefore} -> ${world.state.farmer.x}`);
   world.step(DT, { ...IDLE, dash: true }, SILENT);
   check('dash: no double-dash during cooldown', world.state.turkey.dashTimer <= 0.24);
+}
+
+// 15. Pause menu: closed by default, opens with Resume selected, and
+// navigation wraps around both ends instead of sticking.
+{
+  const menu = createPauseMenu();
+  check('menu: closed by default', menu.open === false);
+  check('menu: select does nothing while closed', menu.select() === null);
+  menu.openMenu();
+  check('menu: opens on the list view', menu.open === true && menu.view === MENU_VIEWS.LIST);
+  const snap = menu.snapshot();
+  check('menu: four entries, first selected',
+    snap.items.length === 4 && snap.items[0].selected === true, `items=${snap.items.length}`);
+  check('menu: entries are resume, howto, sound, restart',
+    snap.items.map((i) => i.id).join(',') ===
+    [MENU_ACTIONS.RESUME, MENU_ACTIONS.HOWTO, MENU_ACTIONS.SOUND, MENU_ACTIONS.RESTART].join(','));
+  menu.move(1);
+  check('menu: down moves the highlight', menu.selection === 1);
+  menu.move(-1);
+  check('menu: up moves the highlight back', menu.selection === 0);
+  menu.move(-1);
+  check('menu: up from the top wraps to the bottom', menu.selection === 3);
+  menu.move(1);
+  check('menu: down from the bottom wraps to the top', menu.selection === 0);
+  menu.closeMenu();
+  check('menu: close returns to closed list view', menu.open === false && menu.view === MENU_VIEWS.LIST);
+}
+
+// 16. Pause menu: selecting Resume returns the resume action, Restart the
+// restart action, and the sound entry's label follows the mute state.
+{
+  const menu = createPauseMenu();
+  menu.openMenu();
+  check('menu: select on Resume returns resume', menu.select() === MENU_ACTIONS.RESUME);
+  menu.openMenu();
+  menu.move(1);
+  menu.move(1);
+  check('menu: sound label says ON when unmuted',
+    menu.snapshot().items[2].label.includes('Sound: ON'), menu.snapshot().items[2].label);
+  check('menu: select on Sound returns sound', menu.select() === MENU_ACTIONS.SOUND);
+  menu.setMuted(true);
+  check('menu: sound label says OFF once muted',
+    menu.snapshot().items[2].label.includes('Sound: OFF'), menu.snapshot().items[2].label);
+  menu.openMenu();
+  menu.move(1);
+  menu.move(1);
+  menu.move(1);
+  check('menu: select on Restart returns restart', menu.select() === MENU_ACTIONS.RESTART);
+}
+
+// 17. Pause menu: How to play opens the help view, and leaving it (Enter
+// or back) returns to the list without closing the menu.
+{
+  const menu = createPauseMenu();
+  menu.openMenu();
+  menu.move(1);
+  check('menu: select on How to play returns howto', menu.select() === MENU_ACTIONS.HOWTO);
+  check('menu: help view is showing', menu.view === MENU_VIEWS.HELP);
+  check('menu: help opens on page 1 of 2', menu.helpPage === 0);
+  check('menu: first help page shows controls and the farmer',
+    menu.snapshot().helpSections.map((s) => s.heading).join('|') === 'CONTROLS|THE FARMER');
+  menu.move(1);
+  check('menu: down flips to help page 2', menu.helpPage === 1);
+  check('menu: second help page shows scoring and tips',
+    menu.snapshot().helpSections.map((s) => s.heading).join('|') ===
+    'SCORING|THREE THINGS WORTH KNOWING');
+  menu.move(1);
+  check('menu: down past the last help page stays put', menu.helpPage === 1);
+  menu.move(-1);
+  check('menu: up flips back to help page 1', menu.helpPage === 0);
+  check('menu: Enter on help returns to the list', menu.select() === MENU_ACTIONS.HOWTO);
+  check('menu: list view is showing again', menu.view === MENU_VIEWS.LIST);
+  check('menu: menu is still open after leaving help', menu.open === true);
+  check('menu: highlight still sits on How to play', menu.selection === 1);
+  menu.select();
+  check('menu: help opens again from the list', menu.view === MENU_VIEWS.HELP);
+  check('menu: reopening help starts on page 1 again', menu.helpPage === 0);
+  check('menu: back() leaves help for the list', menu.back() === true);
+  check('menu: back() on the list reports nothing to step back to', menu.back() === false);
+}
+
+// 18. How-to content: every section the render draws is present, the key
+// labels name real inputs, and the scoring rows match the game's rules.
+{
+  const headings = HOW_TO_SECTIONS.map((s) => s.heading);
+  check('howto: four sections', HOW_TO_SECTIONS.length === 4, headings.join(' / '));
+  check('howto: controls, farmer, scoring, tips in order',
+    headings.join('|') === 'CONTROLS|THE FARMER|SCORING|THREE THINGS WORTH KNOWING');
+  const controls = HOW_TO_SECTIONS[0].rows;
+  check('howto: controls name jump, slide, hide, dash and pause',
+    controls.length === 5 && controls.every((r) => r.keys && r.text.length > 10));
+  const scoring = HOW_TO_SECTIONS[2].rows.map((r) => r.keys).join(',');
+  check('howto: scoring rows match the score rules', scoring === '+10,+50,+25,+35,+100',
+    scoring);
+  const tips = HOW_TO_SECTIONS[3].rows.map((r) => r.text).join(' ');
+  check('howto: tips warn about reusing a haystack', tips.includes('same haystack twice'));
 }
 
 console.log(`\n${passed} passed, ${failed} failed${failures.length ? ` — ${failures.join('; ')}` : ''}`);

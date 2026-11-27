@@ -6,6 +6,7 @@ import { WIDTH, HEIGHT, DT, MAX_STEPS, DEFAULT_SEED } from './config.js';
 import { parseSeed } from './random.js';
 import { createAudio } from './audio.js';
 import { createInput } from './input.js';
+import { createPauseMenu, MENU_ACTIONS } from './menu.js';
 import { createWorld } from './world.js';
 import { createAssets, draw } from './render.js';
 import { stageShot } from './shots.js';
@@ -44,6 +45,10 @@ export function bootGame() {
   const audio = createAudio();
   const assets = createAssets();
   const world = createWorld(seed);
+  // The pause menu is pure state; render.js reads it through assets, and
+  // this loop is the only place that feeds it input or acts on its picks.
+  const menu = createPauseMenu();
+  assets.menu = menu;
 
   let paused = false;
   let shotFrozen = Boolean(shot);
@@ -76,6 +81,7 @@ export function bootGame() {
       if (world.state.screen === 'play' && !shotFrozen) {
         paused = true;
         assets.paused = true;
+        menu.openMenu();
         input.resetEdges();
         draw(ctx, world.state, assets);
       }
@@ -93,18 +99,57 @@ export function bootGame() {
       const nextMuted = !audio.isMuted();
       audio.setMuted(nextMuted);
       assets.muted = nextMuted;
+      menu.setMuted(nextMuted);
       if (!nextMuted) audio.click();
     }
 
     if (meta.togglePause && world.state.screen === 'play') {
+      // P / ESC while reading the how-to screen steps back to the list
+      // instead of resuming — the player asked for the menu, not the run.
+      if (paused && menu.open && menu.view === 'help') {
+        menu.back();
+        audio.click();
+        return false;
+      }
       paused = !paused;
       assets.paused = paused;
+      if (paused) menu.openMenu();
+      else menu.closeMenu();
       audio.click();
       if (paused) return false;
     }
 
     if (paused) {
-      if (meta.confirmMenu) {
+      // The run is frozen; the only live input is the menu's. Navigation
+      // presses are consumed here and nowhere else, so an arrow that moves
+      // the highlight can never also jump the turkey when play resumes.
+      if (menu.open) {
+        if (meta.menuUp) menu.move(-1);
+        if (meta.menuDown) menu.move(1);
+        if (meta.menuSelect) {
+          const action = menu.select();
+          if (action === MENU_ACTIONS.RESUME) {
+            paused = false;
+            assets.paused = false;
+            menu.closeMenu();
+            audio.click();
+          } else if (action === MENU_ACTIONS.RESTART) {
+            world.reset();
+            paused = false;
+            assets.paused = false;
+            menu.closeMenu();
+            audio.click();
+          } else if (action === MENU_ACTIONS.SOUND) {
+            const nextMuted = !audio.isMuted();
+            audio.setMuted(nextMuted);
+            assets.muted = nextMuted;
+            menu.setMuted(nextMuted);
+            if (!nextMuted) audio.click();
+          } else if (action === MENU_ACTIONS.HOWTO) {
+            audio.click();
+          }
+        }
+      } else if (meta.confirmMenu) {
         paused = false;
         assets.paused = false;
         audio.click();

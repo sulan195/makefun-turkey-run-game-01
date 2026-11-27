@@ -19,7 +19,20 @@ export function toLogicalCanvasCoords(canvas, clientX, clientY) {
 
 export function createInput(canvas, onUserGesture) {
   const edges = { jump: false, slide: false, hide: false, dash: false };
-  const meta = { toggleMute: false, togglePause: false, confirmMenu: false };
+  // Navigation edges for the pause menu. They are raised alongside the
+  // gameplay edges on the same keys (arrows/W/S/Space/Enter), and the game
+  // loop reads them only while the menu is open, ignoring the gameplay
+  // edge that came with them; while the menu is closed it reads the
+  // gameplay edges and ignores these. One press therefore never does two
+  // things at once.
+  const meta = {
+    toggleMute: false,
+    togglePause: false,
+    confirmMenu: false,
+    menuUp: false,
+    menuDown: false,
+    menuSelect: false,
+  };
   const heldKeys = new Set();
   let touchStartY = null;
   let swipeUsed = false;
@@ -42,8 +55,16 @@ export function createInput(canvas, onUserGesture) {
     if (code === 'Space' || code === 'KeyW' || code === 'ArrowUp') {
       edges.jump = true;
       meta.confirmMenu = true;
+      if (code === 'Space') meta.menuSelect = true;
+      if (code === 'KeyW' || code === 'ArrowUp') meta.menuUp = true;
     } else if (code === 'KeyS' || code === 'ArrowDown') {
       edges.slide = true;
+      meta.menuDown = true;
+    } else if (code === 'Enter') {
+      // Enter starts from the title / end screens and confirms in the
+      // menu; it never jumps, so it cannot leak a jump into the run.
+      meta.confirmMenu = true;
+      meta.menuSelect = true;
     } else if (code === 'KeyH') {
       edges.hide = true;
     } else if (code === 'ShiftLeft' || code === 'ShiftRight') {
@@ -102,6 +123,9 @@ export function createInput(canvas, onUserGesture) {
     meta.toggleMute = false;
     meta.togglePause = false;
     meta.confirmMenu = false;
+    meta.menuUp = false;
+    meta.menuDown = false;
+    meta.menuSelect = false;
     heldKeys.clear();
   }
 
@@ -122,10 +146,16 @@ export function createInput(canvas, onUserGesture) {
       toggleMute: meta.toggleMute,
       togglePause: meta.togglePause,
       confirmMenu: meta.confirmMenu,
+      menuUp: meta.menuUp,
+      menuDown: meta.menuDown,
+      menuSelect: meta.menuSelect,
     };
     meta.toggleMute = false;
     meta.togglePause = false;
     meta.confirmMenu = false;
+    meta.menuUp = false;
+    meta.menuDown = false;
+    meta.menuSelect = false;
     return snapshot;
   }
 

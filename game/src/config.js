@@ -133,3 +133,19 @@ export const UI_BUTTONS = {
   MUTE: { x: 866, y: 12, w: 38, h: 36 },
   PAUSE: { x: 910, y: 12, w: 38, h: 36 },
 };
+
+// Geometry and colours of the pause menu and its how-to-play view. The
+// panels are centred on the 960x540 canvas; the help panel is wider
+// because its rows carry a key label and a sentence side by side.
+export const MENU = {
+  PANEL: { x: 250, y: 92, w: 460, h: 368 },
+  HELP_PANEL: { x: 150, y: 48, w: 660, h: 444 },
+  PANEL_BG: 'rgba(24, 12, 6, 0.94)',
+  PANEL_BORDER: '#f4b942',
+  TITLE_COLOR: '#ffd166',
+  TEXT_COLOR: '#fff5e1',
+  DIM_COLOR: '#d9b98a',
+  SELECT_BG: '#c94c1e',
+  SELECT_COLOR: '#ffffff',
+  KEY_BG: 'rgba(244, 185, 66, 0.22)',
+};
