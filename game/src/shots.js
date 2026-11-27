@@ -138,6 +138,44 @@ export function stageShot(name, world) {
     return { screen: world.state.screen, best: world.state.best };
   }
 
+  if (shotName === 'hide') {
+    // Stage the signature mechanic: the turkey hiding in a haystack, two
+    // worried eyes peeking out, while the farmer searches right beside it.
+    const maxSteps = 3000;
+    let hidden = false;
+    for (let i = 0; i < maxSteps; i += 1) {
+      if (world.state.screen !== 'play') break;
+      if (world.state.turkey.hiding) {
+        hidden = true;
+        break;
+      }
+      const turkey = world.state.turkey;
+      const turkeyCenter = turkey.x + turkey.w * 0.5;
+      const nearHay = world.state.obstacles.some(
+        (o) => o.active && o.kind === 'haystack' &&
+          Math.abs(o.x + o.w * 0.5 - turkeyCenter) < 60,
+      );
+      if (nearHay && turkey.onGround && world.state.farmer.x > 100) {
+        world.step(DT, { jump: false, slide: false, hide: true, dash: false }, SILENT_SFX);
+        if (world.state.turkey.hiding) {
+          hidden = true;
+          break;
+        }
+        continue;
+      }
+      const input = computeAutopilotInput(world.state, { skilled: true });
+      world.step(DT, input, SILENT_SFX);
+    }
+    // Let the farmer walk up and sniff for ~0.65 s (HIDING... popup still up).
+    if (hidden) {
+      for (let i = 0; i < 40; i += 1) {
+        if (!world.state.turkey.hiding) break;
+        world.step(DT, EMPTY_INPUT, SILENT_SFX);
+      }
+    }
+    return { screen: world.state.screen, best: world.state.best };
+  }
+
   if (shotName === 'end') {
     const maxSteps = 5600;
     for (let i = 0; i < maxSteps; i += 1) {

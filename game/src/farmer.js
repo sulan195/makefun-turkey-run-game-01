@@ -73,7 +73,9 @@ export function chooseFarmerMode(state) {
   return 'chase';
 }
 
-export function updateFarmer(state, dt, rng = Math.random) {
+// rng is REQUIRED (the world's seeded RNG): no Math.random fallback, so a
+// caller can never silently break the game's determinism.
+export function updateFarmer(state, dt, rng) {
   const farmer = state.farmer;
   const turkey = state.turkey;
 

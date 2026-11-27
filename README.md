@@ -43,7 +43,7 @@ The game is deterministic per seed: `game/index.html?shot=play&seed=1` stages a 
 
 ## Screenshots
 
-![Gameplay](screenshots/1-play.jpg)
+![Hiding in a haystack while the farmer sniffs](screenshots/1-hide.jpg)
 ![Title screen](screenshots/2-title.jpg)
 ![Kitchen stage](screenshots/3-kitchen.jpg)
 ![Caught end screen](screenshots/4-end.jpg)

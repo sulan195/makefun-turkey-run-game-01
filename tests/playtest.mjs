@@ -114,6 +114,21 @@ function runSteps(world, n, inputFn) {
   check('kitchen shot: oven or knife in frame', danger >= 1, `danger=${danger}`);
 }
 
+// 6c. Hide shot stages the signature mechanic: turkey hidden in a haystack,
+// farmer in search mode right beside it, eyes peeking out.
+{
+  const world = createWorld(1);
+  const staged = stageShot('hide', world);
+  const hay = world.state.obstacles.find((o) => o.active && o.kind === 'haystack');
+  const turkeyCenter = world.state.turkey.x + world.state.turkey.w * 0.5;
+  const hayCenter = hay ? hay.x + hay.w * 0.5 : -1;
+  console.log(`       hide shot: screen=${staged.screen} hiding=${world.state.turkey.hiding} farmerMode=${world.state.farmer.mode} farmerX=${Math.round(world.state.farmer.x)} dist=${Math.abs(hayCenter - turkeyCenter).toFixed(0)}px`);
+  check('hide shot: still playing', staged.screen === 'play', `screen=${staged.screen}`);
+  check('hide shot: turkey is hiding', world.state.turkey.hiding === true, `hiding=${world.state.turkey.hiding}`);
+  check('hide shot: farmer is searching', world.state.farmer.mode === 'search', `mode=${world.state.farmer.mode}`);
+  check('hide shot: turkey inside the haystack', hay && Math.abs(hayCenter - turkeyCenter) < 45, `dist=${Math.abs(hayCenter - turkeyCenter).toFixed(0)}`);
+}
+
 // 7. Hide mechanic: hide near a haystack, survive it, earn stealth bonus.
 {
   const world = createWorld(20261126);
