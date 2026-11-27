@@ -267,8 +267,11 @@ function spawnNextObstacle(state, rng) {
   const stage = state.stage;
   const distToExit = EXIT_DISTANCE_M - state.distance;
 
-  // Keep the exit doorway clear so crossing 1500 m is a clean moment.
-  if (distToExit < 26) return true;
+  // Keep the exit doorway clear so crossing 1500 m is a clean moment:
+  // nothing spawns in the last 60 m. (Ovens are cut off earlier, at
+  // 95 m — see below — because an oven spawns almost on top of the door
+  // once the door is that close, and the two scroll at the same speed.)
+  if (distToExit < 60) return true;
 
   // Sometimes deal a haystack (or corn) between hazards instead.
   if (stage < 2 && state.sinceHaystack >= 3 && randChance(rng, 0.38)) {
@@ -307,12 +310,14 @@ function spawnNextObstacle(state, rng) {
   } else {
     const hasOven = state.obstacles.some((o) => o.active && o.kind === 'oven' && o.x > 160);
     const hasKnife = state.obstacles.some((o) => o.active && o.kind === 'knife' && o.x > 160);
-    if (!hasOven && (distToExit < 160 || randChance(rng, 0.52))) {
+    if (!hasOven && distToExit >= 95 && (distToExit < 160 || randChance(rng, 0.52))) {
       kind = 'oven';
     } else if (!hasKnife) {
       kind = 'knife';
     } else {
-      kind = randChance(rng, 0.52) ? 'knife' : 'oven';
+      // Below 95 m the door is too close to the spawn point for an oven
+      // (it would scroll in glued to the doorway); knives only there.
+      kind = distToExit < 95 || randChance(rng, 0.52) ? 'knife' : 'oven';
     }
     spec = OBSTACLE_SPECS[kind];
     if (kind === 'knife') {
@@ -371,7 +376,7 @@ function damageTurkey(state, sfx, rng, reasonText = '-1 LIFE!') {
     state.redFlash = 0.3;
     burstFeathers(state, rng, turkey.x + turkey.w * 0.5, turkey.y + turkey.h * 0.45,
       16, ['#ffe066', '#ffd95a', '#ffb703', '#fff6cc']);
-    addPopup(state, turkey.x + 12, turkey.y - 16, 'FEATHER SAVED YOU!', '#ffe066');
+    addPopup(state, turkey.x + 12, turkey.y - 44, 'FEATHER SAVED YOU!', '#ffe066');
     sfx.hit();
     return;
   }
@@ -384,7 +389,7 @@ function damageTurkey(state, sfx, rng, reasonText = '-1 LIFE!') {
   state.redFlash = 0.38;
   burstFeathers(state, rng, turkey.x + turkey.w * 0.5, turkey.y + turkey.h * 0.45,
     16, ['#7a3b18', '#e6392e', '#f4b942', '#fff0d4']);
-  addPopup(state, turkey.x + 12, turkey.y - 16, reasonText, '#ff5c5c');
+  addPopup(state, turkey.x + 12, turkey.y - 44, reasonText, '#ff5c5c');
   sfx.hit();
   if (state.lives <= 0) {
     state.screen = 'over';
@@ -525,7 +530,7 @@ export function createWorld(seed = DEFAULT_SEED) {
       state.stage = computedStage;
       state.score += SCORE_RULES.STAGE_BONUS;
       state.stageBannerTimer = 2.1;
-      addPopup(state, turkey.x + 10, turkey.y - 28, `+${SCORE_RULES.STAGE_BONUS} NEW STAGE!`, '#ffd54f');
+      addPopup(state, turkey.x + 10, turkey.y - 46, `+${SCORE_RULES.STAGE_BONUS} NEW STAGE!`, '#ffd54f');
       sound.gobble();
       if (computedStage === 2) {
         // No haystacks in the kitchen: clear any that scrolled in from the barn.
@@ -540,7 +545,7 @@ export function createWorld(seed = DEFAULT_SEED) {
       state.finalSprint = true;
       state.sprintBannerShown = true;
       state.stageBannerTimer = 2.1;
-      addPopup(state, turkey.x + 10, turkey.y - 28, 'FINAL SPRINT!', '#ff9f1c');
+      addPopup(state, turkey.x + 10, turkey.y - 46, 'FINAL SPRINT!', '#ff9f1c');
       sound.gobble();
     }
 
@@ -616,7 +621,7 @@ export function createWorld(seed = DEFAULT_SEED) {
         turkey.hiding = false;
         turkey.hideTimer = 0;
         if (completed) {
-          awardWithCombo(state, SCORE_RULES.STEALTH_BONUS, 'STEALTH!', turkey.x + 8, turkey.y - 20, '#8ce96a');
+          awardWithCombo(state, SCORE_RULES.STEALTH_BONUS, 'STEALTH!', turkey.x + 8, turkey.y - 48, '#8ce96a');
           state.farmer.x = Math.max(FARMER_SPEC.MIN_X, state.farmer.x - 45);
           burstFeathers(state, rng, turkey.x + 20, turkey.y + 20, 8, ['#e9c46a', '#f4d35e']);
         }
@@ -703,7 +708,7 @@ export function createWorld(seed = DEFAULT_SEED) {
         state.overCooldown = RESTART_DEBOUNCE_S;
         burstFeathers(state, rng, turkey.x + 24, turkey.y + 12, 28,
           ['#ffd166', '#8ce96a', '#ff9f1c', '#ffffff']);
-        addPopup(state, turkey.x, turkey.y - 26, `+${SCORE_RULES.ESCAPE_BONUS} ESCAPED!`, '#8ce96a');
+        addPopup(state, turkey.x, turkey.y - 48, `+${SCORE_RULES.ESCAPE_BONUS} ESCAPED!`, '#8ce96a');
         sound.win();
         return;
       }
@@ -797,9 +802,9 @@ export function createWorld(seed = DEFAULT_SEED) {
         } else if (!obs.scored && !obs.hitPlayer && obs.x + obs.w < turkey.x) {
           obs.scored = true;
           if (obs.minGap <= SCORE_RULES.CLOSE_CALL_MARGIN) {
-            awardWithCombo(state, SCORE_RULES.CLOSE_CALL, 'CLOSE CALL!', turkey.x + 14, turkey.y - 20, '#ffd447');
+            awardWithCombo(state, SCORE_RULES.CLOSE_CALL, 'CLOSE CALL!', turkey.x + 14, turkey.y - 50, '#ffd447');
           } else {
-            awardWithCombo(state, SCORE_RULES.JUMP_CLEAR, obs.jumped ? 'JUMP' : 'DODGE', turkey.x + 14, turkey.y - 14, '#fff1b8');
+            awardWithCombo(state, SCORE_RULES.JUMP_CLEAR, obs.jumped ? 'JUMP' : 'DODGE', turkey.x + 14, turkey.y - 44, '#fff1b8');
           }
         }
       }

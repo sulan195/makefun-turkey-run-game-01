@@ -19,10 +19,10 @@ function boxesTouch(a, b, pad = 12) {
 // Drop a feather into the world when the run has earned one: stage 1 or
 // later, no drops before 520 m (stage 1 starts at 500 m), then at least
 // 320 m since the last drop, at most one on screen, and a coin flip so
-// drops stay irregular. The feather trails ~300 px behind the hazard that
-// WIDTH + 48 and corn tucks up to ~WIDTH + 258), and the drop is skipped
-// when any active obstacle already occupies that lane. Returns the
-// obstacle, or null.
+// drops stay irregular. The feather drops 288–368 px past the right edge,
+// roughly 240–320 px behind a hazard spawned at the same moment (hazards
+// spawn at WIDTH + 48), and the drop is skipped when any active obstacle
+// already occupies that lane. Returns the obstacle, or null.
 export function tryDropFeather(state, rng) {
   if (state.stage < 1) return null;
   if (state.distance < 520) return null;

@@ -46,10 +46,10 @@ The game is deterministic per seed: `game/index.html?shot=play&seed=1` stages a 
 
 ## Screenshots
 
-![Hiding in a haystack while the farmer sniffs](screenshots/1-hide.jpg)
+![Final sprint — COMBO x3, golden feather, the lit EXIT door](screenshots/1-sprint.jpg)
 ![Title screen](screenshots/2-title.jpg)
-![Kitchen stage](screenshots/3-kitchen.jpg)
-![Caught end screen](screenshots/4-end.jpg)
+![Hiding in a haystack while the farmer sniffs](screenshots/3-hide.jpg)
+![Escaped — out the kitchen door](screenshots/4-escape.jpg)
 
 ## License
 

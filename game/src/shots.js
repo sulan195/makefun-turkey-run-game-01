@@ -7,7 +7,7 @@
 //   end    — the caught end screen (a short-horizon autopilot gets caught)
 //   kitchen — mid-run in the kitchen (stage 2), oven or knife in view
 //   escape — the escaped end screen (a skilled autopilot reaches 1500 m)
-import { DT, GROUND_Y, EXIT_DISTANCE_M } from './config.js';
+import { DT, GROUND_Y, EXIT_DISTANCE_M, PX_PER_METER } from './config.js';
 
 const SILENT_SFX = {
   gobble() {}, jump() {}, hit() {}, dash() {}, spotted() {},
@@ -181,17 +181,31 @@ export function stageShot(name, world) {
     // last 100 m) and freeze on a frame with the EXIT door fully in view,
     // the farmer cornering, and an oven or knife threatening. The door's
     // left edge is turkey.x + remaining*10, so it is fully visible only
-    // once the turkey is within ~64 m of the exit.
+    // once the turkey is within ~64 m of the exit. Two extra staging
+    // guards keep the cover readable: no hazard may overlap the doorway,
+    // and no knife may cross the farmer's body at the frozen frame.
     const maxSteps = 6200;
     for (let i = 0; i < maxSteps; i += 1) {
       if (world.state.screen !== 'play') break;
       const input = computeAutopilotInput(world.state, { skilled: true });
       world.step(DT, input, SILENT_SFX);
+      const doorX = world.state.turkey.x +
+        (EXIT_DISTANCE_M - world.state.distance) * PX_PER_METER;
+      const doorClear = !world.state.obstacles.some(
+        (o) => o.active && (o.kind === 'oven' || o.kind === 'knife') &&
+          o.x + o.w > doorX - 8 && o.x < doorX + 76,
+      );
+      const farmerClear = !world.state.obstacles.some(
+        (o) => o.active && o.kind === 'knife' &&
+          o.x + o.w > world.state.farmer.x - 12 && o.x < world.state.farmer.x + 62,
+      );
       if (
         world.state.finalSprint &&
         world.state.distance >= 1440 &&
         world.state.combo.run >= 6 &&
         world.state.farmer.mode === 'corner' &&
+        doorClear &&
+        farmerClear &&
         world.state.obstacles.some(
           (o) => o.active && (o.kind === 'oven' || o.kind === 'knife') && o.x > 380 && o.x < 860,
         )

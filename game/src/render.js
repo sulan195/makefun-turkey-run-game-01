@@ -384,8 +384,8 @@ function drawVisionCone(ctx, state) {
   ctx.closePath();
   ctx.fillStyle = grad;
   ctx.fill();
-  ctx.strokeStyle = spotted ? 'rgba(255, 90, 80, 0.72)' : 'rgba(255, 226, 110, 0.45)';
-  ctx.lineWidth = 1.8;
+  ctx.strokeStyle = spotted ? 'rgba(255, 90, 80, 0.85)' : 'rgba(255, 226, 110, 0.68)';
+  ctx.lineWidth = 2.6;
   ctx.setLineDash([8, 6]);
   ctx.stroke();
   ctx.restore();
@@ -864,8 +864,10 @@ function drawFarmer(ctx, state) {
 function drawSpottedIndicator(ctx, state) {
   if (!state.spotted && (state.spottedTimer || 0) <= 0) return;
   if (state.screen !== 'play') return;
-  const bx = clamp(state.turkey.x - 36, 150, WIDTH - 180);
-  const by = Math.max(66, state.turkey.y - 46);
+  const bx = clamp(state.turkey.x + 60, 150, WIDTH - 180);
+  // High enough to clear the raised award popups (which sit at
+  // turkey.y-44 and rise), so the two pills never collide over the turkey.
+  const by = Math.max(66, state.turkey.y - 84);
   drawPanel(ctx, bx, by, 128, 30, '#c91d1d', '#fff3b0', 8);
   ctx.fillStyle = '#ffffff';
   ctx.font = `bold 16px ${FONT}`;
@@ -971,8 +973,9 @@ function drawHud(ctx, state, assets) {
   ctx.textAlign = 'center';
   ctx.fillText(dashReady ? 'DASH [SHIFT]' : `DASH ${state.turkey.dashCooldown.toFixed(1)}s`, 777, 36);
   // Combo meter + feather shield: two small pills under the score pill,
-  // only while they mean something.
-  if (state.combo) {
+  // only while they mean something — and only during play, so they never
+  // collide with the raised end-of-run overlay.
+  if (state.combo && state.screen === 'play') {
     const times = comboTimes(state.combo.run);
     if (times >= 2) {
       drawPanel(ctx, 14, 58, 150, 30, 'rgba(28, 13, 6, 0.84)', '#ffd166', 8);
@@ -1005,10 +1008,36 @@ function drawHud(ctx, state, assets) {
   const paused = Boolean(assets && assets.paused);
   drawPanel(ctx, UI_BUTTONS.MUTE.x, UI_BUTTONS.MUTE.y, UI_BUTTONS.MUTE.w, UI_BUTTONS.MUTE.h,
     muted ? 'rgba(170, 38, 38, 0.9)' : 'rgba(28, 13, 6, 0.84)', '#f4b942', 8);
+  // Speaker glyph (not a text 'M♪' — the glyph rendered inconsistently):
+  // a small speaker cone plus sound arcs, crossed out when muted.
+  const mx = UI_BUTTONS.MUTE.x + 19;
+  const my = UI_BUTTONS.MUTE.y + 18;
   ctx.fillStyle = '#fff5e1';
-  ctx.font = `bold 15px ${FONT}`;
-  ctx.textAlign = 'center';
-  ctx.fillText(muted ? 'M✕' : 'M♪', UI_BUTTONS.MUTE.x + 19, UI_BUTTONS.MUTE.y + 24);
+  ctx.beginPath();
+  ctx.moveTo(mx - 9, my - 2);
+  ctx.lineTo(mx - 3, my - 2);
+  ctx.lineTo(mx + 2, my - 8);
+  ctx.lineTo(mx + 2, my + 8);
+  ctx.lineTo(mx - 3, my + 2);
+  ctx.lineTo(mx - 9, my + 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.lineWidth = 2;
+  if (muted) {
+    ctx.strokeStyle = '#ff6b57';
+    ctx.beginPath();
+    ctx.moveTo(mx - 10, my + 10);
+    ctx.lineTo(mx + 11, my - 11);
+    ctx.stroke();
+  } else {
+    ctx.strokeStyle = '#fff5e1';
+    ctx.beginPath();
+    ctx.arc(mx + 4, my, 5, -0.9, 0.9);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(mx + 4, my, 9, -0.9, 0.9);
+    ctx.stroke();
+  }
   drawPanel(ctx, UI_BUTTONS.PAUSE.x, UI_BUTTONS.PAUSE.y, UI_BUTTONS.PAUSE.w, UI_BUTTONS.PAUSE.h,
     paused ? 'rgba(210, 128, 28, 0.92)' : 'rgba(28, 13, 6, 0.84)', '#f4b942', 8);
   ctx.fillStyle = '#fff5e1';
@@ -1050,16 +1079,18 @@ function drawTitleOverlay(ctx, state) {
 function drawEndOverlay(ctx, state) {
   const escaped = state.screen === 'escaped';
   const px = 195;
-  const py = 66;
+  // On victory the modal is compact (y 52..272): it clears the HUD row
+  // above it and the EXIT sign on the door (y 274..298) below it.
+  const py = escaped ? 52 : 66;
   const pw = 570;
-  const ph = 248;
+  const ph = escaped ? 220 : 248;
   drawPanel(ctx, px, py, pw, ph,
     escaped ? 'rgba(20, 38, 18, 0.91)' : 'rgba(42, 13, 12, 0.91)',
     escaped ? '#8ce96a' : '#ff6b57', 18);
   ctx.textAlign = 'center';
   ctx.fillStyle = escaped ? '#8ce96a' : '#ff6b57';
   ctx.font = `900 42px ${FONT}`;
-  ctx.fillText(escaped ? 'ESCAPED! SAFE!' : 'CAUGHT! DINNER TIME!', WIDTH * 0.5, py + 62);
+  ctx.fillText(escaped ? 'ESCAPED! SAFE!' : 'CAUGHT! DINNER TIME!', WIDTH * 0.5, py + (escaped ? 54 : 62));
   ctx.fillStyle = '#ffe599';
   ctx.font = `bold 19px ${FONT}`;
   ctx.fillText(
@@ -1067,19 +1098,19 @@ function drawEndOverlay(ctx, state) {
       ? 'You dashed out the kitchen door into autumn freedom!'
       : 'The farmer caught up with his carving set!',
     WIDTH * 0.5,
-    py + 98,
+    py + (escaped ? 86 : 98),
   );
   ctx.fillStyle = '#ffffff';
   ctx.font = `bold 24px ${FONT}`;
   ctx.fillText(
     `SCORE: ${state.score}   •   DIST: ${Math.floor(state.distance)}m   •   BEST: ${state.best}`,
     WIDTH * 0.5,
-    py + 144,
+    py + (escaped ? 126 : 144),
   );
   const btnW = 390;
   const btnH = 48;
   const btnX = WIDTH * 0.5 - btnW * 0.5;
-  const btnY = py + 174;
+  const btnY = py + (escaped ? 162 : 174);
   drawPanel(ctx, btnX, btnY, btnW, btnH, escaped ? '#3c8d35' : '#c94c1e', '#ffe382', 12);
   ctx.fillStyle = '#ffffff';
   ctx.font = `bold 21px ${FONT}`;
@@ -1193,9 +1224,13 @@ export function draw(ctx, state, assets = {}) {
     const obs = state.obstacles[i];
     if (obs.active && obs.kind === 'haystack') drawHaystack(ctx, obs, state);
   }
+  // On the victory screen, leftovers past the door (oven, corn, a stray
+  // feather) stay out of the frame so the exit door reads as the payoff.
+  const doorClearX = state.screen === 'escaped' ? state.turkey.x + 76 : Infinity;
   for (let i = 0; i < state.obstacles.length; i += 1) {
     const obs = state.obstacles[i];
     if (!obs.active || obs.kind === 'haystack') continue;
+    if (obs.x > doorClearX) continue;
     if (obs.kind === 'fence') drawFenceOrBale(ctx, obs);
     else if (obs.kind === 'pumpkin') drawPumpkin(ctx, obs);
     else if (obs.kind === 'corn') drawCorn(ctx, obs, state.time);
@@ -1227,11 +1262,13 @@ export function draw(ctx, state, assets = {}) {
   } else {
     drawHud(ctx, state, assets);
     if (state.screen === 'play' && state.finalSprint && state.stageBannerTimer > 0) {
-      drawPanel(ctx, WIDTH * 0.5 - 170, 64, 340, 40, 'rgba(60, 18, 10, 0.88)', '#ff9f1c', 10);
+      // Its own row below the COMBO / FEATHER pills (which end at y=88),
+      // so the banner never collides with the feather pill.
+      drawPanel(ctx, WIDTH * 0.5 - 170, 96, 340, 40, 'rgba(60, 18, 10, 0.88)', '#ff9f1c', 10);
       ctx.fillStyle = '#ffd166';
       ctx.font = `bold 17px ${FONT}`;
       ctx.textAlign = 'center';
-      ctx.fillText('FINAL SPRINT — 100m TO FREEDOM!', WIDTH * 0.5, 90);
+      ctx.fillText('FINAL SPRINT — 100m TO FREEDOM!', WIDTH * 0.5, 122);
     }
     if (state.screen === 'over' || state.screen === 'escaped') {
       drawEndOverlay(ctx, state);
