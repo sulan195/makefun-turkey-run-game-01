@@ -445,12 +445,12 @@ function damageTurkey(state, sfx, rng, reasonText = '-1 LIFE!') {
     state.screen = 'over';
     state.overCooldown = RESTART_DEBOUNCE_S;
     state.best = Math.max(state.best, state.score);
-    saveBestScore(state.best);
+    if (!state.attract) saveBestScore(state.best);
     sfx.lose();
   }
 }
 
-export function createWorld(seed = DEFAULT_SEED) {
+export function createWorld(seed = DEFAULT_SEED, options = {}) {
   const baseSeed = parseSeed(seed, DEFAULT_SEED);
   let runCounter = 0;
   let rng = mulberry32(baseSeed);
@@ -486,6 +486,12 @@ export function createWorld(seed = DEFAULT_SEED) {
     sprintBannerShown: false,
     lastOvenDealt: false,
     seed: baseSeed,
+    // Attract worlds (the title screen's self-playing demo) play by the
+    // exact same rules, but their scores are theatre, not records: the
+    // flag rides on the state so the module-level damage path can see
+    // it too, and it keeps the demo from ever writing the player's
+    // best score to storage.
+    attract: Boolean(options.attract),
   };
 
   seedTitleShowcase(state);
@@ -759,7 +765,7 @@ export function createWorld(seed = DEFAULT_SEED) {
         state.distance = EXIT_DISTANCE_M;
         state.score += SCORE_RULES.ESCAPE_BONUS;
         state.best = Math.max(state.best, state.score);
-        saveBestScore(state.best);
+        if (!state.attract) saveBestScore(state.best);
         state.screen = 'escaped';
         state.overCooldown = RESTART_DEBOUNCE_S;
         burstFeathers(state, rng, turkey.x + 24, turkey.y + 12, 28,

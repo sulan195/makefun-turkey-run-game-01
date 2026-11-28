@@ -2,7 +2,9 @@
 // rules forward from a fresh world under a simple autopilot (look ahead,
 // keep clear of hazards, chase safe corn), so every screenshot is a genuine
 // render of the game code and the same seed always gives the same frame:
-//   start  — title screen after 5 s of the living farmyard
+//   start  — the title screen, frozen on one composed action frame of the
+//            attract demo (natural-scale turkey mid-run, farmer chasing,
+//            a hazard in view) with the full menu chrome over it
 //   play   — mid-run in the farmyard, farmer visible, hazards on screen
 //   end    — the caught end screen (a short-horizon autopilot gets caught)
 //   kitchen — mid-run in the kitchen (stage 2), oven or knife in view
@@ -90,10 +92,41 @@ export function computeAutopilotInput(state, options = {}) {
   return action;
 }
 
-export function stageShot(name, world) {
+export function stageShot(name, world, demoWorld) {
   const shotName = String(name || 'start').toLowerCase();
 
   if (shotName === 'start') {
+    if (demoWorld) {
+      // Freeze the attract demo on a composed action frame: the demo
+      // restarts from the launch seed under the skilled autopilot (the
+      // same one the live menu drives) and stops the first time the
+      // frame reads as the game in motion — turkey off the ground or
+      // sliding at natural scale, farmer in chase mode behind it, and a
+      // hazard on its way. Deterministic: same seed, same frame.
+      demoWorld.reset(world.state.seed);
+      const maxSteps = 2400;
+      for (let i = 0; i < maxSteps; i += 1) {
+        const input = computeAutopilotInput(demoWorld.state, { skilled: true });
+        demoWorld.step(DT, input, SILENT_SFX);
+        const s = demoWorld.state;
+        if (s.screen !== 'play') break;
+        if (i < 90) continue;
+        const hazardInView = s.obstacles.some(
+          (o) => o.active && isHazard(o.kind) && o.x > 400 && o.x < 880,
+        );
+        if (
+          s.stage === 0 &&
+          s.distance >= 70 && s.distance <= 380 &&
+          !s.turkey.hiding &&
+          (!s.turkey.onGround || s.turkey.sliding) &&
+          s.farmer.mode === 'chase' &&
+          hazardInView
+        ) {
+          break;
+        }
+      }
+      return { screen: world.state.screen, best: world.state.best };
+    }
     for (let i = 0; i < 300; i += 1) world.step(DT, EMPTY_INPUT, SILENT_SFX);
     return { screen: world.state.screen, best: world.state.best };
   }

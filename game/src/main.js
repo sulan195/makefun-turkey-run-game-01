@@ -9,9 +9,16 @@ import { createInput } from './input.js';
 import { createPauseMenu, MENU_ACTIONS, MENU_VIEWS } from './menu.js';
 import { createWorld } from './world.js';
 import { createAssets, draw } from './render.js';
-import { stageShot } from './shots.js';
+import { stageShot, computeAutopilotInput } from './shots.js';
 
 const IDLE_ACTIONS = { jump: false, slide: false, hide: false, dash: false };
+
+// The attract demo plays in silence: the menu's gobbles and jump sounds
+// would be noise over a screen nobody is playing yet.
+const SILENT_SFX = {
+  gobble() {}, jump() {}, hit() {}, dash() {}, spotted() {},
+  win() {}, lose() {}, click() {}, setMuted() {},
+};
 
 export function resizeCanvas(canvas) {
   if (!canvas) return;
@@ -45,6 +52,102 @@ export function bootGame() {
   const audio = createAudio();
   const assets = createAssets();
   const world = createWorld(seed);
+
+  // Attract mode: while the title screen is up, a separate demo world
+  // plays the real game behind the menu — the skilled autopilot from
+  // shots.js at the wheel, farmer, vision cone, hazards and all — so the
+  // menu itself shows what the game plays like. The demo is a world of
+  // its own (created with attract: true, so its score can never reach
+  // the player's best), it loops inside the farmyard, and starting the
+  // game throws it away whole: the player's run always begins from this
+  // world's pristine title state, with no demo state anywhere near it.
+  const DEMO_MAX_DISTANCE_M = 430;
+  const DEMO_MAX_STEPS = 2700;
+  const DEMO_PREROLL_STEPS = 72;
+  let demoWorld = null;
+  let demoSteps = 0;
+  let demoIncarnation = 0;
+  let demoHideUsed = false;
+
+  function demoAutopilot(state) {
+    const input = computeAutopilotInput(state, { skilled: true });
+    // Once per loop the demo also shows off the signature move: slip
+    // into a haystack as the farmer closes in, then slip out and run on.
+    if (
+      !demoHideUsed && demoSteps > 300 && !input.jump && !input.slide &&
+      state.turkey.onGround && !state.turkey.hiding && state.farmer.x > 100
+    ) {
+      const turkeyCenter = state.turkey.x + state.turkey.w * 0.5;
+      const nearHay = state.obstacles.some(
+        (o) => o.active && o.kind === 'haystack' &&
+          Math.abs(o.x + o.w * 0.5 - turkeyCenter) < 60,
+      );
+      if (nearHay) {
+        demoHideUsed = true;
+        input.hide = true;
+      }
+    }
+    return input;
+  }
+
+  function spawnDemo() {
+    demoIncarnation += 1;
+    demoWorld = createWorld((seed + demoIncarnation * 7919) >>> 0, { attract: true });
+    demoSteps = 0;
+    demoHideUsed = false;
+    demoWorld.step(DT, { jump: true, slide: false, hide: false, dash: false }, SILENT_SFX);
+    // Pre-roll so the first painted frame is already mid-action, never
+    // the empty "GO!" frame — and so a loop restart lands the same way.
+    for (let i = 0; i < DEMO_PREROLL_STEPS; i += 1) {
+      demoWorld.step(DT, computeAutopilotInput(demoWorld.state, { skilled: true }), SILENT_SFX);
+      demoSteps += 1;
+      if (demoWorld.state.screen !== 'play') break;
+    }
+  }
+
+  function pumpDemo() {
+    if (!demoWorld) spawnDemo();
+    demoWorld.step(DT, demoAutopilot(demoWorld.state), SILENT_SFX);
+    demoSteps += 1;
+    const s = demoWorld.state;
+    // Caught, finished, or simply long enough: start the next loop
+    // before the frame is ever drawn, so the menu never shows an end
+    // screen or a frozen demo.
+    if (s.screen !== 'play' || s.distance >= DEMO_MAX_DISTANCE_M || demoSteps > DEMO_MAX_STEPS) {
+      spawnDemo();
+    }
+  }
+
+  spawnDemo();
+
+  // One simulation step of whatever the screen is showing: the demo
+  // while the title is up (unless the player is starting, which discards
+  // the demo and steps the real world into play), the real world in play.
+  function stepOnce(actions, sfx) {
+    if (world.state.screen === 'title') {
+      if (actions.jump) {
+        demoWorld = null;
+        world.step(DT, actions, sfx);
+      } else {
+        pumpDemo();
+      }
+      return;
+    }
+    world.step(DT, actions, sfx);
+  }
+
+  // Draw what the player should see: on the title screen, the demo's
+  // live scene wearing the title chrome — with BEST read from the real
+  // world, so the cover only ever shows the player's own record.
+  function drawCurrent() {
+    if (world.state.screen === 'title' && demoWorld) {
+      assets.demoTitle = true;
+      draw(ctx, { ...demoWorld.state, best: world.state.best }, assets);
+      assets.demoTitle = false;
+      return;
+    }
+    draw(ctx, world.state, assets);
+  }
   // The pause menu is pure state; render.js reads it through assets, and
   // this loop is the only place that feeds it input or acts on its picks.
   const menu = createPauseMenu();
@@ -69,15 +172,15 @@ export function bootGame() {
   });
 
   if (shot) {
-    stageShot(shot, world);
+    stageShot(shot, world, demoWorld);
     input.consumeActions();
     input.consumeMeta();
-    draw(ctx, world.state, assets);
+    drawCurrent();
   }
 
   window.addEventListener('resize', () => {
     resizeCanvas(canvas);
-    draw(ctx, world.state, assets);
+    drawCurrent();
   });
 
   document.addEventListener('visibilitychange', () => {
@@ -87,7 +190,7 @@ export function bootGame() {
         assets.paused = true;
         menu.openMenu();
         input.resetEdges();
-        draw(ctx, world.state, assets);
+        drawCurrent();
       }
     } else {
       lastTimestamp = 0;
@@ -172,7 +275,7 @@ export function bootGame() {
       dash: Boolean(actions.dash),
     };
 
-    world.step(DT, effectiveActions, audio);
+    stepOnce(effectiveActions, audio);
     return true;
   }
 
@@ -182,7 +285,7 @@ export function bootGame() {
 
     if (lastTimestamp === 0) {
       lastTimestamp = timestamp;
-      draw(ctx, world.state, assets);
+      drawCurrent();
       return;
     }
 
@@ -199,7 +302,7 @@ export function bootGame() {
           break;
         }
       } else if (!paused) {
-        world.step(DT, IDLE_ACTIONS, audio);
+        stepOnce(IDLE_ACTIONS, audio);
       }
       accumulator -= DT;
       steps += 1;
@@ -207,10 +310,10 @@ export function bootGame() {
     if (steps >= MAX_STEPS) accumulator = 0;
 
     assets.paused = paused && world.state.screen === 'play';
-    draw(ctx, world.state, assets);
+    drawCurrent();
   }
 
-  draw(ctx, world.state, assets);
+  drawCurrent();
   requestAnimationFrame(frame);
 }
 

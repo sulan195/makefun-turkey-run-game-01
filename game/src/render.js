@@ -1002,7 +1002,7 @@ function drawSpeedLines(ctx, state) {
   ctx.restore();
 }
 
-function drawParticlesAndPopups(ctx, state) {
+function drawParticlesAndPopups(ctx, state, assets) {
   for (let i = 0; i < state.particles.length; i += 1) {
     const p = state.particles[i];
     const alpha = clamp(p.life / p.maxLife, 0, 1);
@@ -1029,6 +1029,14 @@ function drawParticlesAndPopups(ctx, state) {
     : state.screen === 'over'
       ? { x: 195, y: 66, w: 570, h: 248 }
       : null;
+  // The same courtesy under the attract demo: the title's call-to-action
+  // (drawn later, over the world) would slice a rising popup in half, so
+  // a demo popup that reaches the button's band is skipped instead. The
+  // geometry mirrors drawTitleCta at (480, 252), 452x56 plus its shadow.
+  const coverPanel = assets && assets.demoTitle
+    ? { x: 254, y: 246, w: 452, h: 68 }
+    : null;
+  const occluder = endPanel || coverPanel;
   for (let i = 0; i < state.popups.length; i += 1) {
     const pop = state.popups[i];
     const alpha = clamp(pop.life / pop.maxLife, 0, 1);
@@ -1039,11 +1047,11 @@ function drawParticlesAndPopups(ctx, state) {
     // Dark pill behind the text so popups stay readable over any backdrop
     // (hills, trees, oven glow) instead of sinking into it.
     const tw = ctx.measureText(pop.text).width;
-    if (endPanel &&
-      pop.x - tw / 2 - 10 < endPanel.x + endPanel.w &&
-      pop.x + tw / 2 + 10 > endPanel.x &&
-      pop.y - 21 < endPanel.y + endPanel.h &&
-      pop.y + 6 > endPanel.y) {
+    if (occluder &&
+      pop.x - tw / 2 - 10 < occluder.x + occluder.w &&
+      pop.x + tw / 2 + 10 > occluder.x &&
+      pop.y - 21 < occluder.y + occluder.h &&
+      pop.y + 6 > occluder.y) {
       ctx.restore();
       continue;
     }
@@ -1574,9 +1582,11 @@ export function draw(ctx, state, assets = {}) {
   drawSkyAndBackdrop(ctx, state);
   drawGround(ctx, state);
   drawExitDoor(ctx, state);
-  // The vision cone is gameplay information. On the title screen the
-  // world idles behind the panel, and the cone sweeping across the
-  // panel reads as a rendering bug, so it stays off there.
+  // The vision cone is gameplay information. The bare title state only
+  // idles as a fallback backdrop, where a sweeping cone would read as a
+  // rendering bug, so it stays off there — but the attract demo is a
+  // real play state, and its cone is exactly what the menu is showing
+  // off, so it draws like any other run.
   if (state.screen !== 'title') drawVisionCone(ctx, state);
   // Haystacks sit behind the characters; everything else layers above.
   for (let i = 0; i < state.obstacles.length; i += 1) {
@@ -1598,27 +1608,15 @@ export function draw(ctx, state, assets = {}) {
     else if (obs.kind === 'oven') drawOven(ctx, obs, state.time);
     else if (obs.kind === 'knife') drawCarvingKnife(ctx, obs);
   }
-  if (state.screen === 'title') {
-    // Cover staging: on the title screen the turkey is the star, so it is
-    // drawn at cover size around its own feet — the same bird with the
-    // same hop, just big enough to carry the cover. Render-only: the
-    // world, its physics and its hitboxes never see the scale.
-    const t = state.turkey;
-    const anchorX = t.x + t.w * 0.46;
-    const feetY = t.y + t.h;
-    ctx.save();
-    ctx.translate(anchorX, feetY);
-    ctx.scale(1.85, 1.85);
-    ctx.translate(-anchorX, -feetY);
-    drawTurkey(ctx, state);
-    ctx.restore();
-  } else {
-    drawTurkey(ctx, state);
-  }
+  // The turkey is drawn at its natural scale on every screen — the same
+  // proportions it has against the farmer in play. (An earlier cover
+  // staging blew it up to 1.85x on the title screen; a turkey the size of
+  // a man read as a bug, not a star.)
+  drawTurkey(ctx, state);
   drawFarmer(ctx, state);
   drawSpottedIndicator(ctx, state);
   drawSpeedLines(ctx, state);
-  drawParticlesAndPopups(ctx, state);
+  drawParticlesAndPopups(ctx, state, assets);
   // Red damage vignette.
   if ((state.redFlash || 0) > 0) {
     ctx.fillStyle = `rgba(220, 28, 20, ${clamp(state.redFlash * 1.15, 0, 0.45)})`;
@@ -1626,9 +1624,14 @@ export function draw(ctx, state, assets = {}) {
   }
   ctx.restore();
 
-  if (state.screen === 'title') {
+  // Title chrome goes over the title state itself, and also over the
+  // attract demo: a live play state the menu drives behind the cover
+  // (assets.demoTitle, set by main.js). The demo wears the menu, never
+  // the HUD — it is a preview of the game, not a run of it.
+  const titleChrome = state.screen === 'title' || Boolean(assets && assets.demoTitle);
+  if (titleChrome) {
     // Scene-forward framing: shade only the top band (behind the logo)
-    // and the bottom strip (behind the controls), so the idling farmyard
+    // and the bottom strip (behind the controls), so the farmyard
     // between them stays bright and reads as the cover.
     const topShade = ctx.createLinearGradient(0, 0, 0, 250);
     topShade.addColorStop(0, 'rgba(22, 7, 2, 0.42)');
