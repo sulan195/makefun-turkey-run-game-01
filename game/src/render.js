@@ -949,13 +949,13 @@ function drawFarmer(ctx, state) {
   ctx.restore();
   // Mode badge: SNIFFING? while searching, CORNERING while cutting off.
   if (state.screen === 'play' && f.mode === 'search') {
-    drawPanel(ctx, x - 4, y - 30, 66, 22, 'rgba(26, 15, 8, 0.88)', '#ffd166', 6);
+    drawPanel(ctx, x - 10, y - 30, 78, 22, 'rgba(26, 15, 8, 0.88)', '#ffd166', 6);
     ctx.fillStyle = '#ffd166';
     ctx.font = `bold 12px ${FONT}`;
     ctx.textAlign = 'center';
     ctx.fillText('SNIFFING?', x + 29, y - 15);
   } else if (state.screen === 'play' && f.mode === 'corner' && !state.spotted) {
-    drawPanel(ctx, x - 6, y - 30, 72, 22, 'rgba(60, 18, 10, 0.88)', '#ff922b', 6);
+    drawPanel(ctx, x - 12, y - 30, 84, 22, 'rgba(60, 18, 10, 0.88)', '#ff922b', 6);
     ctx.fillStyle = '#ffad42';
     ctx.font = `bold 12px ${FONT}`;
     ctx.textAlign = 'center';
@@ -1055,6 +1055,39 @@ function drawHeart(ctx, cx, cy, size, filled) {
   ctx.restore();
 }
 
+// Speaker glyph (drawn paths, not a text 'M♪' — text glyphs rendered
+// inconsistently across screens): a small speaker cone plus sound arcs,
+// crossed out when muted. Shared by the HUD and the title screen so the
+// mute button looks identical everywhere.
+function drawSpeakerGlyph(ctx, mx, my, muted) {
+  ctx.fillStyle = '#fff5e1';
+  ctx.beginPath();
+  ctx.moveTo(mx - 9, my - 2);
+  ctx.lineTo(mx - 3, my - 2);
+  ctx.lineTo(mx + 2, my - 8);
+  ctx.lineTo(mx + 2, my + 8);
+  ctx.lineTo(mx - 3, my + 2);
+  ctx.lineTo(mx - 9, my + 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.lineWidth = 2;
+  if (muted) {
+    ctx.strokeStyle = '#ff6b57';
+    ctx.beginPath();
+    ctx.moveTo(mx - 10, my + 10);
+    ctx.lineTo(mx + 11, my - 11);
+    ctx.stroke();
+  } else {
+    ctx.strokeStyle = '#fff5e1';
+    ctx.beginPath();
+    ctx.arc(mx + 4, my, 5, -0.9, 0.9);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(mx + 4, my, 9, -0.9, 0.9);
+    ctx.stroke();
+  }
+}
+
 // --- HUD and screens -----------------------------------------------------
 
 function drawHud(ctx, state, assets) {
@@ -1138,40 +1171,29 @@ function drawHud(ctx, state, assets) {
   const paused = Boolean(assets && assets.paused);
   drawPanel(ctx, UI_BUTTONS.MUTE.x, UI_BUTTONS.MUTE.y, UI_BUTTONS.MUTE.w, UI_BUTTONS.MUTE.h,
     muted ? 'rgba(170, 38, 38, 0.9)' : 'rgba(28, 13, 6, 0.84)', '#f4b942', 8);
-  // Speaker glyph (not a text 'M♪' — the glyph rendered inconsistently):
-  // a small speaker cone plus sound arcs, crossed out when muted.
-  const mx = UI_BUTTONS.MUTE.x + 19;
-  const my = UI_BUTTONS.MUTE.y + 18;
-  ctx.fillStyle = '#fff5e1';
-  ctx.beginPath();
-  ctx.moveTo(mx - 9, my - 2);
-  ctx.lineTo(mx - 3, my - 2);
-  ctx.lineTo(mx + 2, my - 8);
-  ctx.lineTo(mx + 2, my + 8);
-  ctx.lineTo(mx - 3, my + 2);
-  ctx.lineTo(mx - 9, my + 2);
-  ctx.closePath();
-  ctx.fill();
-  ctx.lineWidth = 2;
-  if (muted) {
-    ctx.strokeStyle = '#ff6b57';
-    ctx.beginPath();
-    ctx.moveTo(mx - 10, my + 10);
-    ctx.lineTo(mx + 11, my - 11);
-    ctx.stroke();
-  } else {
-    ctx.strokeStyle = '#fff5e1';
-    ctx.beginPath();
-    ctx.arc(mx + 4, my, 5, -0.9, 0.9);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(mx + 4, my, 9, -0.9, 0.9);
-    ctx.stroke();
-  }
+  drawSpeakerGlyph(ctx, UI_BUTTONS.MUTE.x + 19, UI_BUTTONS.MUTE.y + 18, muted);
   drawPanel(ctx, UI_BUTTONS.PAUSE.x, UI_BUTTONS.PAUSE.y, UI_BUTTONS.PAUSE.w, UI_BUTTONS.PAUSE.h,
     paused ? 'rgba(210, 128, 28, 0.92)' : 'rgba(28, 13, 6, 0.84)', '#f4b942', 8);
+  // The pause/play mark is drawn, not typed: the '❚❚' text glyph sat
+  // wherever the leftover textAlign put it, drifting left or right
+  // between screenshots. Two bars (or a play triangle) centred on the
+  // button never move.
   ctx.fillStyle = '#fff5e1';
-  ctx.fillText(paused ? '▶' : '❚❚', UI_BUTTONS.PAUSE.x + 19, UI_BUTTONS.PAUSE.y + 24);
+  const pcx = UI_BUTTONS.PAUSE.x + UI_BUTTONS.PAUSE.w / 2;
+  const pcy = UI_BUTTONS.PAUSE.y + UI_BUTTONS.PAUSE.h / 2;
+  if (paused) {
+    ctx.beginPath();
+    ctx.moveTo(pcx - 6, pcy - 8);
+    ctx.lineTo(pcx + 8, pcy);
+    ctx.lineTo(pcx - 6, pcy + 8);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    roundRectPath(ctx, pcx - 8, pcy - 8, 5, 16, 2);
+    ctx.fill();
+    roundRectPath(ctx, pcx + 3, pcy - 8, 5, 16, 2);
+    ctx.fill();
+  }
 }
 
 function drawTitleOverlay(ctx, state) {
@@ -1393,10 +1415,7 @@ export function draw(ctx, state, assets = {}) {
     const muted = Boolean(assets && assets.muted);
     drawPanel(ctx, UI_BUTTONS.MUTE.x, UI_BUTTONS.MUTE.y, UI_BUTTONS.MUTE.w, UI_BUTTONS.MUTE.h,
       muted ? 'rgba(170, 38, 38, 0.9)' : 'rgba(28, 13, 6, 0.84)', '#f4b942', 8);
-    ctx.fillStyle = '#fff5e1';
-    ctx.font = `bold 15px ${FONT}`;
-    ctx.textAlign = 'center';
-    ctx.fillText(muted ? 'M✕' : 'M♪', UI_BUTTONS.MUTE.x + 19, UI_BUTTONS.MUTE.y + 24);
+    drawSpeakerGlyph(ctx, UI_BUTTONS.MUTE.x + 19, UI_BUTTONS.MUTE.y + 18, muted);
   } else {
     drawHud(ctx, state, assets);
     if (state.screen === 'play' && state.finalSprint && state.stageBannerTimer > 0) {
