@@ -1019,6 +1019,16 @@ function drawParticlesAndPopups(ctx, state) {
   // Popups are gameplay feedback; on the title screen the world only
   // idles as a backdrop, so a stray award popup there reads as a bug.
   if (state.screen === 'title') return;
+  // On the end screens the results panel is drawn over the world, so a
+  // popup whose pill passes underneath it shows up as half-cut text (the
+  // R4 escape screenshot lost half of a CLOSE CALL popup that way). Once
+  // the run is over, popups that would slide under the panel are skipped
+  // outright; the panel geometry mirrors drawEndOverlay below.
+  const endPanel = state.screen === 'escaped'
+    ? { x: 195, y: 52, w: 570, h: 220 }
+    : state.screen === 'over'
+      ? { x: 195, y: 66, w: 570, h: 248 }
+      : null;
   for (let i = 0; i < state.popups.length; i += 1) {
     const pop = state.popups[i];
     const alpha = clamp(pop.life / pop.maxLife, 0, 1);
@@ -1029,6 +1039,14 @@ function drawParticlesAndPopups(ctx, state) {
     // Dark pill behind the text so popups stay readable over any backdrop
     // (hills, trees, oven glow) instead of sinking into it.
     const tw = ctx.measureText(pop.text).width;
+    if (endPanel &&
+      pop.x - tw / 2 - 10 < endPanel.x + endPanel.w &&
+      pop.x + tw / 2 + 10 > endPanel.x &&
+      pop.y - 21 < endPanel.y + endPanel.h &&
+      pop.y + 6 > endPanel.y) {
+      ctx.restore();
+      continue;
+    }
     drawPanel(ctx, pop.x - tw / 2 - 10, pop.y - 21, tw + 20, 27, 'rgba(24, 12, 5, 0.62)', 'rgba(255, 214, 102, 0.0)', 9);
     ctx.lineWidth = 4;
     ctx.strokeStyle = 'rgba(22, 10, 4, 0.92)';
@@ -1196,36 +1214,222 @@ function drawHud(ctx, state, assets) {
   }
 }
 
-function drawTitleOverlay(ctx, state) {
-  const px = 175;
-  const py = 58;
-  const pw = 610;
-  const ph = 264;
-  drawPanel(ctx, px, py, pw, ph, 'rgba(30, 14, 7, 0.90)', '#f4b942', 18);
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#ffcf48';
-  ctx.font = `900 50px ${FONT}`;
-  ctx.fillText('GOBBLE DASH', WIDTH * 0.5, py + 66);
-  ctx.fillStyle = '#ff8c38';
-  ctx.font = `bold 21px ${FONT}`;
-  ctx.fillText('THANKSGIVING ESCAPE', WIDTH * 0.5, py + 98);
-  ctx.fillStyle = '#fff3dc';
-  ctx.font = `bold 16px ${FONT}`;
-  ctx.fillText('SPACE / W / CLICK: Jump    •    S / DOWN: Slide', WIDTH * 0.5, py + 138);
-  ctx.fillText('H: Hide in Haystack    •    SHIFT: Dash    •    M: Mute', WIDTH * 0.5, py + 166);
-  const btnW = 376;
-  const btnH = 48;
-  const btnX = WIDTH * 0.5 - btnW * 0.5;
-  const btnY = py + 188;
-  drawPanel(ctx, btnX, btnY, btnW, btnH, '#d96218', '#ffe382', 12);
-  ctx.fillStyle = '#ffffff';
-  ctx.font = `bold 22px ${FONT}`;
-  ctx.fillText('PRESS SPACE OR CLICK TO RUN!', WIDTH * 0.5, btnY + 32);
-  if (state.best > 0) {
-    ctx.fillStyle = '#ffd166';
-    ctx.font = `bold 14px ${FONT}`;
-    ctx.fillText(`BEST SCORE: ${state.best}`, WIDTH * 0.5, py + 252);
+// --- Title screen ----------------------------------------------------------
+// Scene-forward cover, not a form: no panel floats over the farmyard any
+// more. The dusk scene stays bright and visible; the wordmark carries a
+// fanned turkey-tail crest and a ribbon, the call to action is a chunky
+// shaded button sitting just above the ground line, and the controls are
+// drawn as physical key caps along the bottom edge.
+
+// Seven broad feathers in the turkey tail's own autumn palette, radiating
+// up from one hub point behind the wordmark.
+function drawTitleFan(ctx, cx, cy) {
+  const colors = ['#6b3315', '#b8332a', '#d96b1f', '#f4b942', '#d96b1f', '#b8332a', '#6b3315'];
+  ctx.save();
+  ctx.translate(cx, cy);
+  for (let i = 0; i < 7; i += 1) {
+    ctx.save();
+    ctx.rotate(-Math.PI / 2 + (i - 3) * 0.30);
+    ctx.fillStyle = colors[i];
+    ctx.strokeStyle = '#2a1206';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.ellipse(56, 0, 58, 17, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    // Centre vane, so each plume reads as a feather and not a petal.
+    ctx.strokeStyle = 'rgba(42, 18, 6, 0.45)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(8, 0);
+    ctx.lineTo(102, 0);
+    ctx.stroke();
+    ctx.restore();
   }
+  ctx.restore();
+}
+
+// The wordmark as a logo: soft shadow, a thick dark outline, and a warm
+// gold gradient face — three passes of the same text.
+function drawTitleLogo(ctx, cx, baselineY) {
+  ctx.save();
+  ctx.textAlign = 'center';
+  ctx.font = `900 64px ${FONT}`;
+  ctx.fillStyle = 'rgba(26, 7, 0, 0.55)';
+  ctx.fillText('GOBBLE DASH', cx, baselineY + 5);
+  ctx.lineJoin = 'round';
+  ctx.lineWidth = 13;
+  ctx.strokeStyle = '#38140a';
+  ctx.strokeText('GOBBLE DASH', cx, baselineY);
+  const grad = ctx.createLinearGradient(0, baselineY - 56, 0, baselineY + 4);
+  grad.addColorStop(0, '#ffedb0');
+  grad.addColorStop(0.55, '#ffc93c');
+  grad.addColorStop(1, '#ff9416');
+  ctx.fillStyle = grad;
+  ctx.fillText('GOBBLE DASH', cx, baselineY);
+  ctx.restore();
+}
+
+// The subtitle on a ribbon banner: folded darker ends tucked behind a
+// gold-trimmed band.
+function drawTitleRibbon(ctx, cx, y, text) {
+  const w = 330;
+  const h = 32;
+  const x = cx - w / 2;
+  ctx.save();
+  ctx.fillStyle = '#6e1a10';
+  for (const dir of [-1, 1]) {
+    const edge = dir < 0 ? x : x + w;
+    ctx.beginPath();
+    ctx.moveTo(edge + dir * 4, y + 6);
+    ctx.lineTo(edge + dir * 30, y + 11);
+    ctx.lineTo(edge + dir * 30, y + h - 5);
+    ctx.lineTo(edge + dir * 4, y + h);
+    ctx.closePath();
+    ctx.fill();
+  }
+  const grad = ctx.createLinearGradient(0, y, 0, y + h);
+  grad.addColorStop(0, '#c23a1e');
+  grad.addColorStop(1, '#8c2413');
+  roundRectPath(ctx, x, y, w, h, 7);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#f7c873';
+  ctx.stroke();
+  ctx.fillStyle = '#ffe9c4';
+  ctx.font = `bold 19px ${FONT}`;
+  ctx.textAlign = 'center';
+  ctx.fillText(text, cx, y + 22);
+  ctx.restore();
+}
+
+// The call to action with real depth: a drop shadow, a two-stop orange
+// gradient, a glossy top half, and its label shadowed onto the face.
+function drawTitleCta(ctx, cx, y) {
+  const w = 452;
+  const h = 56;
+  const x = cx - w / 2;
+  ctx.save();
+  roundRectPath(ctx, x, y + 6, w, h, 15);
+  ctx.fillStyle = 'rgba(20, 5, 0, 0.45)';
+  ctx.fill();
+  const grad = ctx.createLinearGradient(0, y, 0, y + h);
+  grad.addColorStop(0, '#f07f1e');
+  grad.addColorStop(1, '#cf5208');
+  roundRectPath(ctx, x, y, w, h, 15);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  roundRectPath(ctx, x + 4, y + 4, w - 8, h * 0.44, 11);
+  ctx.fillStyle = 'rgba(255, 224, 170, 0.28)';
+  ctx.fill();
+  roundRectPath(ctx, x, y, w, h, 15);
+  ctx.lineWidth = 3;
+  ctx.strokeStyle = '#ffe382';
+  ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.font = `bold 23px ${FONT}`;
+  ctx.fillStyle = 'rgba(120, 40, 0, 0.55)';
+  ctx.fillText('PRESS SPACE OR CLICK TO RUN!', cx, y + 39);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillText('PRESS SPACE OR CLICK TO RUN!', cx, y + 37);
+  ctx.restore();
+}
+
+// One physical key cap: a pale slab with a darker lower edge, so the key
+// has thickness, and its label printed on the face. Returns the cap width.
+function drawKeyCap(ctx, x, y, keys) {
+  ctx.font = `bold 13px ${FONT}`;
+  const w = Math.max(30, ctx.measureText(keys).width + 18);
+  const h = 30;
+  ctx.save();
+  roundRectPath(ctx, x, y + 3, w, h, 7);
+  ctx.fillStyle = '#7a5a28';
+  ctx.fill();
+  const grad = ctx.createLinearGradient(0, y, 0, y + h);
+  grad.addColorStop(0, '#fff6df');
+  grad.addColorStop(1, '#e6d0a2');
+  roundRectPath(ctx, x, y, w, h, 7);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = '#5a3410';
+  ctx.stroke();
+  ctx.fillStyle = '#3a1e08';
+  ctx.textAlign = 'center';
+  ctx.fillText(keys, x + w / 2, y + 20);
+  ctx.restore();
+  return w;
+}
+
+// The controls as one centred row of key caps with short action labels —
+// the same information the old raw text lines carried, drawn as objects.
+function drawControlHints(ctx, cy) {
+  const groups = [
+    { keys: 'SPACE / W / CLICK', label: 'Jump' },
+    { keys: 'S / DOWN', label: 'Slide' },
+    { keys: 'H', label: 'Hide in Haystack' },
+    { keys: 'SHIFT', label: 'Dash' },
+    { keys: 'M', label: 'Mute' },
+  ];
+  const gap = 24;
+  const labelGap = 7;
+  // Measure first so the row is centred as a single unit.
+  ctx.save();
+  const widths = groups.map((group) => {
+    ctx.font = `bold 13px ${FONT}`;
+    const capW = Math.max(30, ctx.measureText(group.keys).width + 18);
+    ctx.font = `bold 15px ${FONT}`;
+    return { capW, total: capW + labelGap + ctx.measureText(group.label).width };
+  });
+  ctx.restore();
+  const total = widths.reduce((sum, w) => sum + w.total, 0) + gap * (groups.length - 1);
+  let x = (WIDTH - total) / 2;
+  for (let i = 0; i < groups.length; i += 1) {
+    const capW = drawKeyCap(ctx, x, cy - 15, groups[i].keys);
+    ctx.save();
+    ctx.font = `bold 15px ${FONT}`;
+    ctx.textAlign = 'left';
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(30, 10, 2, 0.85)';
+    ctx.strokeText(groups[i].label, x + capW + labelGap, cy + 5);
+    ctx.fillStyle = '#fff3dc';
+    ctx.fillText(groups[i].label, x + capW + labelGap, cy + 5);
+    ctx.restore();
+    x += widths[i].total + gap;
+  }
+}
+
+function drawTitleOverlay(ctx, state) {
+  const cx = WIDTH * 0.5;
+  // Warm glow pooled behind the logo, so the wordmark sits in the sunset.
+  const glow = ctx.createRadialGradient(cx, 108, 20, cx, 108, 320);
+  glow.addColorStop(0, 'rgba(255, 176, 66, 0.20)');
+  glow.addColorStop(1, 'rgba(255, 176, 66, 0)');
+  ctx.fillStyle = glow;
+  ctx.fillRect(0, 0, WIDTH, 300);
+  drawTitleFan(ctx, cx, 152);
+  drawTitleLogo(ctx, cx, 140);
+  // A pumpkin medallion where the fan's feathers meet.
+  drawPumpkin(ctx, { x: cx - 18, y: 136, w: 36, h: 32, rot: 0 });
+  drawTitleRibbon(ctx, cx, 176, 'THANKSGIVING ESCAPE');
+  if (state.best > 0) {
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.font = `bold 16px ${FONT}`;
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = 'rgba(30, 10, 2, 0.85)';
+    ctx.strokeText(`BEST SCORE: ${state.best}`, cx, 240);
+    ctx.fillStyle = '#ffd166';
+    ctx.fillText(`BEST SCORE: ${state.best}`, cx, 240);
+    ctx.restore();
+  }
+  // The button hangs in the open sky under the ribbon, so the whole
+  // ground scene — farmer, cover turkey, haystack — stays visible below.
+  drawTitleCta(ctx, cx, 252);
+  drawControlHints(ctx, 494);
 }
 
 function drawEndOverlay(ctx, state) {
@@ -1394,7 +1598,23 @@ export function draw(ctx, state, assets = {}) {
     else if (obs.kind === 'oven') drawOven(ctx, obs, state.time);
     else if (obs.kind === 'knife') drawCarvingKnife(ctx, obs);
   }
-  drawTurkey(ctx, state);
+  if (state.screen === 'title') {
+    // Cover staging: on the title screen the turkey is the star, so it is
+    // drawn at cover size around its own feet — the same bird with the
+    // same hop, just big enough to carry the cover. Render-only: the
+    // world, its physics and its hitboxes never see the scale.
+    const t = state.turkey;
+    const anchorX = t.x + t.w * 0.46;
+    const feetY = t.y + t.h;
+    ctx.save();
+    ctx.translate(anchorX, feetY);
+    ctx.scale(1.85, 1.85);
+    ctx.translate(-anchorX, -feetY);
+    drawTurkey(ctx, state);
+    ctx.restore();
+  } else {
+    drawTurkey(ctx, state);
+  }
   drawFarmer(ctx, state);
   drawSpottedIndicator(ctx, state);
   drawSpeedLines(ctx, state);
@@ -1407,10 +1627,19 @@ export function draw(ctx, state, assets = {}) {
   ctx.restore();
 
   if (state.screen === 'title') {
-    // Mute the idling world so the title panel is unmistakably the
-    // foreground and nothing behind it competes for the eye.
-    ctx.fillStyle = 'rgba(26, 10, 3, 0.30)';
-    ctx.fillRect(0, 0, WIDTH, HEIGHT);
+    // Scene-forward framing: shade only the top band (behind the logo)
+    // and the bottom strip (behind the controls), so the idling farmyard
+    // between them stays bright and reads as the cover.
+    const topShade = ctx.createLinearGradient(0, 0, 0, 250);
+    topShade.addColorStop(0, 'rgba(22, 7, 2, 0.42)');
+    topShade.addColorStop(1, 'rgba(22, 7, 2, 0)');
+    ctx.fillStyle = topShade;
+    ctx.fillRect(0, 0, WIDTH, 250);
+    const bottomShade = ctx.createLinearGradient(0, 400, 0, HEIGHT);
+    bottomShade.addColorStop(0, 'rgba(22, 7, 2, 0)');
+    bottomShade.addColorStop(1, 'rgba(22, 7, 2, 0.45)');
+    ctx.fillStyle = bottomShade;
+    ctx.fillRect(0, 400, WIDTH, HEIGHT - 400);
     drawTitleOverlay(ctx, state);
     const muted = Boolean(assets && assets.muted);
     drawPanel(ctx, UI_BUTTONS.MUTE.x, UI_BUTTONS.MUTE.y, UI_BUTTONS.MUTE.w, UI_BUTTONS.MUTE.h,
