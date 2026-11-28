@@ -298,6 +298,7 @@ function spawnNextObstacle(state, rng) {
   let spawnX = WIDTH + 48;
   let spawnY = GROUND_Y - spec.h;
   let extra = {};
+  let pairKnife = null;
 
   if (stage === 0) {
     kind = randChance(rng, 0.46) ? 'pumpkin' : 'fence';
@@ -318,7 +319,25 @@ function spawnNextObstacle(state, rng) {
   } else {
     const hasOven = state.obstacles.some((o) => o.active && o.kind === 'oven' && o.x > 160);
     const hasKnife = state.obstacles.some((o) => o.active && o.kind === 'knife' && o.x > 160);
-    if (!hasOven && distToExit >= 95 && (distToExit < 160 || randChance(rng, 0.52))) {
+    if (!state.lastOvenDealt && distToExit >= 95 && distToExit <= 130) {
+      // The guaranteed last oven, dealt as a pair: the oven trails 150 px
+      // behind a companion knife. A knife dealt AFTER an oven can never
+      // appear beside it — the arrival-gap rule (0.94 s) plus the 60 m
+      // spawn cutoff always block the follow-up knife until the oven has
+      // scrolled off — and a knife dealt much earlier outruns the frame.
+      // Dealt together in this band, the pair's own arrival gap is
+      // ~1.28 s (fair), and both are still on screen when the EXIT door
+      // becomes fully visible (distToExit ≲ 63 m), so oven, carving knife
+      // and door can share a frame in the final sprint.
+      kind = 'oven';
+      spawnX = WIDTH + 48 + 150;
+      const knifeHighLane = randChance(rng, 0.58);
+      pairKnife = {
+        x: WIDTH + 48,
+        y: knifeHighLane ? GROUND_Y - 62 : GROUND_Y - 38,
+        highLane: knifeHighLane,
+      };
+    } else if (!hasOven && distToExit >= 95 && (distToExit < 160 || randChance(rng, 0.52))) {
       kind = 'oven';
     } else if (!hasKnife) {
       kind = 'knife';
@@ -347,7 +366,30 @@ function spawnNextObstacle(state, rng) {
     state.spawnTimer = 0.18;
     return false;
   }
+  // The companion knife must clear the same fairness checks against the
+  // hazards already on their way (its gap to the paired oven is ~1.28 s
+  // by construction, so only the pre-existing hazards can block it).
+  if (pairKnife) {
+    const knifeSpec = OBSTACLE_SPECS.knife;
+    if (nearHaystack(state.obstacles, pairKnife.x, knifeSpec.w, 96) ||
+      !hasSafeArrivalGap(state, pairKnife.x, knifeSpec.vx)) {
+      state.spawnTimer = 0.18;
+      return false;
+    }
+  }
 
+  if (pairKnife) {
+    const knifeSpec = OBSTACLE_SPECS.knife;
+    state.obstacles.push(makeObstacle(
+      state.nextObstacleId, 'knife', pairKnife.x, pairKnife.y,
+      knifeSpec.w, knifeSpec.h, knifeSpec.vx, knifeSpec.vy,
+      { highLane: pairKnife.highLane },
+    ));
+    state.nextObstacleId += 1;
+  }
+  // Any oven actually dealt inside the last-oven band counts as the one
+  // guaranteed last oven, whether the band rule or the alternation dealt it.
+  if (kind === 'oven' && distToExit <= 130) state.lastOvenDealt = true;
   state.obstacles.push(makeObstacle(id, kind, spawnX, spawnY, spec.w, spec.h, spec.vx, spec.vy, extra));
   state.sinceHaystack += 1;
 
@@ -442,6 +484,7 @@ export function createWorld(seed = DEFAULT_SEED) {
     lastFeatherM: 0,
     finalSprint: false,
     sprintBannerShown: false,
+    lastOvenDealt: false,
     seed: baseSeed,
   };
 
@@ -483,6 +526,7 @@ export function createWorld(seed = DEFAULT_SEED) {
     state.lastFeatherM = 0;
     state.finalSprint = false;
     state.sprintBannerShown = false;
+    state.lastOvenDealt = false;
     // An opening pair so play feels immediate: fence, then haystack.
     state.obstacles.push(makeObstacle(state.nextObstacleId, 'fence', 650, GROUND_Y - 48, 38, 48, 0, 0));
     state.nextObstacleId += 1;
