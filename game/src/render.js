@@ -253,22 +253,50 @@ function drawKitchenBackdrop(ctx, scrollPx) {
     ctx.lineTo(x + 112, 158);
     ctx.stroke();
     const rx = x + 156;
-    ctx.fillStyle = '#2d2320';
-    ctx.fillRect(rx, 86, 110, 7);
-    for (let p = 0; p < 2; p += 1) {
-      const px = rx + 28 + p * 52;
-      ctx.strokeStyle = '#2d2320';
-      ctx.lineWidth = 2.5;
-      ctx.beginPath();
-      ctx.moveTo(px, 93);
-      ctx.lineTo(px, 118);
-      ctx.stroke();
-      ctx.fillStyle = '#c86d3b';
-      ctx.beginPath();
-      ctx.arc(px, 134, 16, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = '#6e3419';
-      ctx.stroke();
+    // Alternate the wall dressing per world unit — copper pots on one,
+    // shelves of preserving jars on the next — so the kitchen wall never
+    // repeats the same two props for the whole stage. The index derives
+    // from the world coordinate, so a given stretch of wall keeps its
+    // dressing as it scrolls.
+    const unitIdx = Math.round((x - uOff + 120) / unitStep) +
+      Math.floor((scrollPx * 0.45) / unitStep);
+    if (unitIdx % 2 === 0) {
+      ctx.fillStyle = '#2d2320';
+      ctx.fillRect(rx, 86, 110, 7);
+      for (let p = 0; p < 2; p += 1) {
+        const px = rx + 28 + p * 52;
+        ctx.strokeStyle = '#2d2320';
+        ctx.lineWidth = 2.5;
+        ctx.beginPath();
+        ctx.moveTo(px, 93);
+        ctx.lineTo(px, 118);
+        ctx.stroke();
+        ctx.fillStyle = '#c86d3b';
+        ctx.beginPath();
+        ctx.arc(px, 134, 16, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = '#6e3419';
+        ctx.stroke();
+      }
+    } else {
+      const sx = rx - 4;
+      const jarCols = ['#d1495b', '#e9c46a', '#7fbc4d', '#f4a261'];
+      ctx.fillStyle = '#5a3418';
+      ctx.fillRect(sx, 128, 122, 7);
+      ctx.fillRect(sx, 178, 122, 7);
+      for (let j = 0; j < 3; j += 1) {
+        const jx = sx + 12 + j * 38;
+        ctx.fillStyle = jarCols[Math.abs(unitIdx + j) % jarCols.length];
+        roundRectPath(ctx, jx, 102, 24, 26, 5);
+        ctx.fill();
+        ctx.fillStyle = '#3a2410';
+        ctx.fillRect(jx + 3, 96, 18, 7);
+        ctx.fillStyle = jarCols[Math.abs(unitIdx + j + 2) % jarCols.length];
+        roundRectPath(ctx, jx + 2, 154, 20, 24, 5);
+        ctx.fill();
+        ctx.fillStyle = '#3a2410';
+        ctx.fillRect(jx + 5, 148, 14, 7);
+      }
     }
   }
 }
@@ -299,13 +327,26 @@ function drawGround(ctx, state) {
   ctx.fillStyle = stg.trim;
   ctx.fillRect(0, GROUND_Y - 3, WIDTH, 6);
   if (state.stage === 2) {
-    const tileW = 48;
-    const off = -(scrollPx % (tileW * 2));
-    ctx.fillStyle = 'rgba(255, 232, 200, 0.16)';
-    for (let x = off - tileW * 2; x < WIDTH + tileW * 2; x += tileW * 2) {
-      ctx.fillRect(x, GROUND_Y + 4, tileW, 40);
-      ctx.fillRect(x + tileW, GROUND_Y + 44, tileW, 44);
+    // Kitchen floorboards: warm planks scrolling with the run, dark seams
+    // and staggered joints — boards read as a floor a turkey can pound
+    // across, not a flat checkerboard strip.
+    const plankH = 21;
+    const joint = 128;
+    const tones = ['rgba(122, 74, 38, 0.5)', 'rgba(143, 90, 47, 0.45)', 'rgba(108, 62, 31, 0.5)'];
+    for (let row = 0; row * plankH < HEIGHT - GROUND_Y + plankH; row += 1) {
+      const y0 = GROUND_Y + row * plankH;
+      ctx.fillStyle = tones[row % tones.length];
+      ctx.fillRect(0, y0, WIDTH, plankH);
+      ctx.fillStyle = 'rgba(46, 22, 8, 0.6)';
+      ctx.fillRect(0, y0, WIDTH, 2);
+      const rowOff = -((scrollPx + row * 67) % joint);
+      ctx.fillStyle = 'rgba(46, 22, 8, 0.45)';
+      for (let x = rowOff; x < WIDTH + joint; x += joint) {
+        ctx.fillRect(x, y0, 2, plankH);
+      }
     }
+    ctx.fillStyle = 'rgba(255, 220, 160, 0.05)';
+    ctx.fillRect(0, GROUND_Y, WIDTH, HEIGHT - GROUND_Y);
   } else {
     const step = 64;
     const off = -(scrollPx % step);
@@ -339,10 +380,56 @@ function drawExitDoor(ctx, state) {
   ctx.lineTo(doorX + doorW, doorY);
   ctx.closePath();
   ctx.fill();
-  drawPanel(ctx, doorX, doorY, doorW, doorH, '#a8f08e', '#4d2612', 6);
-  ctx.fillStyle = '#f9c74f';
+  // The doorway itself: a dark wood frame around a bright opening — the
+  // daylight outside is the brightest thing in the kitchen, so the eye
+  // lands on the goal instantly. The green door leaf hangs ajar.
+  ctx.fillStyle = '#4d2612';
+  ctx.fillRect(doorX - 7, doorY - 6, doorW + 14, doorH + 6);
+  const glow = ctx.createLinearGradient(doorX, doorY, doorX, GROUND_Y);
+  glow.addColorStop(0, '#fff6c8');
+  glow.addColorStop(0.62, '#ffd98a');
+  glow.addColorStop(1, '#f7a94b');
+  ctx.fillStyle = glow;
+  ctx.fillRect(doorX, doorY, doorW, doorH);
+  // Rolling hills and a fence line silhouetted against the daylight.
+  ctx.fillStyle = '#b85c1e';
   ctx.beginPath();
-  ctx.arc(doorX + 38, doorY + 42, 22, 0, Math.PI * 2);
+  ctx.moveTo(doorX, GROUND_Y);
+  ctx.lineTo(doorX, GROUND_Y - 34);
+  ctx.quadraticCurveTo(doorX + 30, GROUND_Y - 52, doorX + doorW, GROUND_Y - 30);
+  ctx.lineTo(doorX + doorW, GROUND_Y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.strokeStyle = '#8a3b1f';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(doorX + 4, GROUND_Y - 22);
+  ctx.lineTo(doorX + doorW - 4, GROUND_Y - 22);
+  ctx.moveTo(doorX + 18, GROUND_Y - 30);
+  ctx.lineTo(doorX + 18, GROUND_Y - 14);
+  ctx.moveTo(doorX + 52, GROUND_Y - 30);
+  ctx.lineTo(doorX + 52, GROUND_Y - 14);
+  ctx.stroke();
+  // The ajar leaf, swung in on its left hinge, brass knob catching light.
+  ctx.fillStyle = '#2f9e44';
+  ctx.strokeStyle = '#14532d';
+  ctx.lineWidth = 2.5;
+  ctx.beginPath();
+  ctx.moveTo(doorX, doorY + 4);
+  ctx.lineTo(doorX + 26, doorY + 16);
+  ctx.lineTo(doorX + 26, GROUND_Y - 12);
+  ctx.lineTo(doorX, GROUND_Y);
+  ctx.closePath();
+  ctx.fill();
+  ctx.stroke();
+  ctx.fillStyle = '#ffd166';
+  ctx.beginPath();
+  ctx.arc(doorX + 21, doorY + 78, 3.4, 0, Math.PI * 2);
+  ctx.fill();
+  // Daylight spilling across the floorboards in front of the door.
+  ctx.fillStyle = 'rgba(255, 224, 138, 0.30)';
+  ctx.beginPath();
+  ctx.ellipse(doorX + doorW * 0.5, GROUND_Y + 16, doorW * 0.95, 13, 0, 0, Math.PI * 2);
   ctx.fill();
   drawPanel(ctx, doorX + 6, doorY - 30, 64, 24, '#2a7f37', '#fff3b0', 5);
   ctx.fillStyle = '#ffffff';
@@ -833,16 +920,32 @@ function drawFarmer(ctx, state) {
   ctx.moveTo(-12, 4);
   ctx.lineTo(30, -4);
   ctx.stroke();
-  ctx.strokeStyle = '#e2eaf2';
-  ctx.lineWidth = 2.4;
-  ctx.beginPath();
-  ctx.moveTo(30, -12);
-  ctx.lineTo(30, 4);
-  for (let t = -1; t <= 1; t += 1) {
-    ctx.moveTo(30, -4 + t * 7);
-    ctx.lineTo(44, -6 + t * 7);
+  // The fork head: a spine with four long, pointed tines. Drawn twice —
+  // a dark pass under a silver one — because at screenshot size a bare
+  // silver spine-and-prongs reads as a stray letter "E", not a fork.
+  for (const [stroke, width] of [['#3a2a18', 4.8], ['#e2eaf2', 2.4]]) {
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = width;
+    ctx.beginPath();
+    ctx.moveTo(30, -15);
+    ctx.lineTo(30, 7);
+    for (let t = 0; t < 4; t += 1) {
+      const ty = -11 + t * 6;
+      ctx.moveTo(30, ty);
+      ctx.lineTo(50, ty - 3);
+    }
+    ctx.stroke();
   }
-  ctx.stroke();
+  ctx.fillStyle = '#e2eaf2';
+  for (let t = 0; t < 4; t += 1) {
+    const ty = -11 + t * 6;
+    ctx.beginPath();
+    ctx.moveTo(50, ty - 4.6);
+    ctx.lineTo(56, ty - 3);
+    ctx.lineTo(50, ty - 1.4);
+    ctx.closePath();
+    ctx.fill();
+  }
   ctx.restore();
   // Mode badge: SNIFFING? while searching, CORNERING while cutting off.
   if (state.screen === 'play' && f.mode === 'search') {
@@ -875,6 +978,30 @@ function drawSpottedIndicator(ctx, state) {
   ctx.fillText('! SPOTTED !', bx + 64, by + 20);
 }
 
+// Motion streaks behind the turkey while dashing or in the final
+// sprint: the run should *feel* fast in a still frame, not just in play.
+function drawSpeedLines(ctx, state) {
+  if (state.screen !== 'play') return;
+  const t = state.turkey;
+  if (!(t.dashTimer > 0 || state.finalSprint)) return;
+  ctx.save();
+  ctx.strokeStyle = state.finalSprint
+    ? 'rgba(255, 214, 120, 0.42)'
+    : 'rgba(255, 255, 255, 0.35)';
+  ctx.lineWidth = 2.5;
+  for (let i = 0; i < 7; i += 1) {
+    const y = t.y + 2 + ((i * 37) % 56);
+    const sweep = (state.time * 620 + i * 173) % 340;
+    const x1 = t.x - 24 - sweep * 0.4;
+    const len = 34 + (i % 3) * 22;
+    ctx.beginPath();
+    ctx.moveTo(x1 - len, y);
+    ctx.lineTo(x1, y);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
 function drawParticlesAndPopups(ctx, state) {
   for (let i = 0; i < state.particles.length; i += 1) {
     const p = state.particles[i];
@@ -889,6 +1016,9 @@ function drawParticlesAndPopups(ctx, state) {
     ctx.fill();
     ctx.restore();
   }
+  // Popups are gameplay feedback; on the title screen the world only
+  // idles as a backdrop, so a stray award popup there reads as a bug.
+  if (state.screen === 'title') return;
   for (let i = 0; i < state.popups.length; i += 1) {
     const pop = state.popups[i];
     const alpha = clamp(pop.life / pop.maxLife, 0, 1);
@@ -1218,7 +1348,10 @@ export function draw(ctx, state, assets = {}) {
   drawSkyAndBackdrop(ctx, state);
   drawGround(ctx, state);
   drawExitDoor(ctx, state);
-  drawVisionCone(ctx, state);
+  // The vision cone is gameplay information. On the title screen the
+  // world idles behind the panel, and the cone sweeping across the
+  // panel reads as a rendering bug, so it stays off there.
+  if (state.screen !== 'title') drawVisionCone(ctx, state);
   // Haystacks sit behind the characters; everything else layers above.
   for (let i = 0; i < state.obstacles.length; i += 1) {
     const obs = state.obstacles[i];
@@ -1242,6 +1375,7 @@ export function draw(ctx, state, assets = {}) {
   drawTurkey(ctx, state);
   drawFarmer(ctx, state);
   drawSpottedIndicator(ctx, state);
+  drawSpeedLines(ctx, state);
   drawParticlesAndPopups(ctx, state);
   // Red damage vignette.
   if ((state.redFlash || 0) > 0) {
@@ -1251,6 +1385,10 @@ export function draw(ctx, state, assets = {}) {
   ctx.restore();
 
   if (state.screen === 'title') {
+    // Mute the idling world so the title panel is unmistakably the
+    // foreground and nothing behind it competes for the eye.
+    ctx.fillStyle = 'rgba(26, 10, 3, 0.30)';
+    ctx.fillRect(0, 0, WIDTH, HEIGHT);
     drawTitleOverlay(ctx, state);
     const muted = Boolean(assets && assets.muted);
     drawPanel(ctx, UI_BUTTONS.MUTE.x, UI_BUTTONS.MUTE.y, UI_BUTTONS.MUTE.w, UI_BUTTONS.MUTE.h,

@@ -82,7 +82,15 @@ function addPopup(state, x, y, text, color = '#ffe066') {
     const clash = state.popups.some(
       (p) => Math.abs(p.x - x) < 60 && Math.abs(p.y - py) < 24,
     );
-    if (!clash) break;
+    // The farmer's mode badge (SNIFFING? / CORNERING) is painted above his
+    // head in the same band the award popups rise through. When he closes
+    // in behind the turkey the badge and a popup land on top of each
+    // other, so the badge counts as one more popup for stacking.
+    const f = state.farmer;
+    const badgeClash = Boolean(f) && state.screen === 'play' &&
+      (f.mode === 'search' || f.mode === 'corner') &&
+      Math.abs(x - (f.x + 30)) < 120 && py > f.y - 36 && py < f.y + 13;
+    if (!clash && !badgeClash) break;
     py -= 24;
   }
   state.popups.push({ x, y: py, vy: -46, text, color, life: 0.95, maxLife: 0.95 });
@@ -679,6 +687,10 @@ export function createWorld(seed = DEFAULT_SEED) {
           turkey.y = floorY;
           turkey.vy = 0;
           turkey.onGround = true;
+          // A soft dust puff where the feet land — the landing reads as
+          // weight, not just a stop.
+          burstFeathers(state, rng, turkey.x + 16, GROUND_Y - 4, 6,
+            ['#d9b380', '#c9a06a', '#e8cda0']);
           if (turkey.pendingSlide) {
             turkey.pendingSlide = false;
             turkey.sliding = true;

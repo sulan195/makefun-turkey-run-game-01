@@ -184,7 +184,7 @@ export function stageShot(name, world) {
     // once the turkey is within ~64 m of the exit. Two extra staging
     // guards keep the cover readable: no hazard may overlap the doorway,
     // and no knife may cross the farmer's body at the frozen frame.
-    const maxSteps = 6200;
+    const maxSteps = 8500;
     for (let i = 0; i < maxSteps; i += 1) {
       if (world.state.screen !== 'play') break;
       const input = computeAutopilotInput(world.state, { skilled: true });
@@ -199,6 +199,23 @@ export function stageShot(name, world) {
         (o) => o.active && o.kind === 'knife' &&
           o.x + o.w > world.state.farmer.x - 12 && o.x < world.state.farmer.x + 62,
       );
+      // The CORNERING badge sits above the farmer's head; a rising award
+      // popup crossing it made the R2 cover read as garbled text, so the
+      // frozen frame must keep every popup's pill (half-width ~59 around
+      // its centre, 27 tall) clear of the badge box (72 wide, 22 tall).
+      const badgeClear = !world.state.popups.some((p) => {
+        const fx = world.state.farmer.x + 30;
+        const fy = world.state.farmer.y - 19;
+        return Math.abs(p.x - fx) < 95 && (p.y - fy) > -20 && (p.y - fy) < 34;
+      });
+      // (The frame's motion comes from the render: speed lines streak
+      // through the whole final sprint, so the turkey need not be caught
+      // mid-dash for the cover to feel fast.)
+      // No half-faded popup ghosts either: every live popup must still
+      // have most of its life left, so its pill reads solid.
+      const popupsFresh = world.state.popups.every(
+        (p) => p.life / p.maxLife > 0.4,
+      );
       if (
         world.state.finalSprint &&
         world.state.distance >= 1440 &&
@@ -206,6 +223,8 @@ export function stageShot(name, world) {
         world.state.farmer.mode === 'corner' &&
         doorClear &&
         farmerClear &&
+        badgeClear &&
+        popupsFresh &&
         world.state.obstacles.some(
           (o) => o.active && (o.kind === 'oven' || o.kind === 'knife') && o.x > 380 && o.x < 860,
         )
